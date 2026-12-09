@@ -89,6 +89,87 @@
 # the AutoKernel orchestration layer.  Subsystem-only implementation details
 # belong in the subsystem's own changelog.
 #
+# AutoKernel(38)-ChatGPT
+#   [GODDESSMATRIX][AI INPUT][BOOTSTRAP] Fixed local-AI input routing during
+#   model selection/loading. GoddessMatrix now sends literal/raw user input while
+#   the backend-published AI stage is MENU/TRAINING/bootstrap (aiSetup=false), so
+#   numeric selectors such as "1" are not prefixed by the interpretive envelope.
+#   Once the backend publishes STAGE=CHAT and the pinned chat interface is active,
+#   the existing FOCUS/ACTIVE/SERVER interpretive tags resume. The legacy local-AI
+#   fallback uses the same gate, matching the existing logUserAiInput() behavior.
+#
+# AutoKernel(37)-ChatGPT
+#   [AITECH2][GODDESSMATRIX][TERMINAL DASHBOARD] Reworked the pinned chat TTY
+#   into a responsive process dashboard. The Local Engine row remains fixed, a
+#   proportional Current Thought grid shows PONDER/WAKE/THEORY/QWEN/BRAIN/
+#   TRAINING/CE THOUGHT/AMDREAM state, USER and MOUTH retain the latest submitted
+#   conversational exchange, and the remaining vertical space becomes the
+#   chronological Process History scroll region. Width changes recalculate panel
+#   allocations and height changes primarily expand/contract visible history.
+#   Tagged asynchronous output is classified for display without changing the
+#   underlying cognition/training paths. POSIX TTYs enable SGR mouse hotspots on
+#   dashboard labels; clicking a label opens its complete current value in a
+#   scrollable viewer and Escape returns to the live dashboard. Terminal input
+#   remains independently pinned at the bottom. Non-interactive/unsupported TTYs
+#   retain the existing plain stream/input fallback.
+#
+# AutoKernel(36)-ChatGPT
+#   [ORCHESTRATOR][OPTION 39][CHAT DISPLAY] Corrected the live user-history
+#   presentation so each submitted prompt is rendered as a separate plain-green
+#   `=== AITech ===` block on the line(s) above the selected model response
+#   (for example `=== QWEN ===`). The existing transcript/history recording and
+#   conversation context are preserved; this revision changes presentation only.
+#
+# AutoKernel(35)-DGA
+#   [ORCHESTRATOR][OPTION 39][CHAT] Modified load method to adjust wait time for 
+#   GGUF to load based on existing system metrics via measuring loading a temp file
+#   and access times, also changed chat interface to reflect previous user prompts.
+#
+# AutoKernel(34)-ChatGPT
+#   [KERNEL][OPTION 24][KBACKUP] Added kernel backup/uninstall management to
+#   Option 24. Installed kernels are enumerated from /boot and /lib/modules, the
+#   currently running kernel is protected, and the selected version is classified
+#   as package-managed or local/custom. Before removal, boot artifacts, module
+#   trees, package/version metadata and relevant symlink information are retained
+#   under DriverTools/KBackup/<version>/<timestamp>/. Package-managed kernels are
+#   removed through APT after backup so dpkg remains coherent; AutoKernel also
+#   attempts to cache the exact .deb packages for later reinstatement. Local/custom
+#   kernels are backed up, removed from /boot and /lib/modules, and GRUB is
+#   regenerated. The same Option 24 submenu can restore retained kernel backups;
+#   package-managed restores prefer the cached .debs, while local/custom restores
+#   copy the retained boot/module artifacts back and regenerate GRUB.
+#
+# AutoKernel(33)-ChatGPT
+#   [KERNEL][SESSION TARGET] Option 0 now owns an interactive active-kernel
+#   selector. After prerequisites have been run once, revisiting Option 0 can
+#   keep the current VeRSioN, switch among extracted linux-* source trees under
+#   the AutoKernel Kernel workspace, or enter another version manually without
+#   restarting AutoKernel. The selected VeRSioN remains the build target used by
+#   the existing download, verify, patch, configure, build and install steps.
+#   [PROJECT MANAGER][KERNEL SOURCE] Options 33 and 35 now treat the active
+#   ${DEV_KERNEL}/linux-${VeRSioN} tree as a first-class editable project.
+#   Option 33 can save it as the Project Manager target and optionally initialize
+#   local Git tracking without creating an automatic commit. Option 35 can open
+#   the active kernel source directly, switch the active kernel version, or use a
+#   saved/custom project target; file editing works even when the source tree is
+#   not a Git repository and Git-only actions report that state cleanly.
+#
+# AutoKernel(32)-ChatGPT
+#   [DRIVERS][OPTIONS 22-24][TRANSACTIONAL MANUAL INSTALL] Expanded the generated
+#   gpu-npu-drivers.sh into a hardware/driver selector. NVIDIA paths enumerate
+#   available repository branches, mark the OS recommendation when available,
+#   describe DKMS/custom-kernel vs prebuilt-kernel implications, preserve a
+#   working current driver choice, and expose a manual/local package path using
+#   ~/Downloads as the default example/search location. Manual attempts snapshot
+#   installed package versions/marks and APT sources/preferences/keyrings into
+#   DriverTools/Backups before modification. Failed attempts can enter a privileged
+#   maintenance shell, retry repeatedly, or stop; on stop AutoKernel detects partial
+#   package/APT changes, writes a human-readable review log to ~/Downloads, and
+#   offers best-effort restoration to the pre-attempt state while retaining the
+#   machine-readable backup. Tier 1 now reviews ubuntu-drivers recommendations and
+#   can route to the kernel-aware selector or manual transaction path instead of
+#   blindly autoinstalling when APT is already inconsistent.
+#
 # AutoKernel(31)-ChatGPT
 #   [GODDESSMATRIX][CHECKLIST][V14.45] Applied the user-supplied GoddessMatrix /
 #   AutoKernel feature checklist as an additive Game-layer revision while preserving
@@ -1303,11 +1384,12 @@ EOF_AK_KERNEL_HEADERS
     cat > "$tools_dir/gpu-npu-drivers.sh" << 'EOF_AK_GPU_DRIVERS'
 #!/usr/bin/env bash
 # =============================================================================
-#  gpu-npu-drivers.sh  -  Detect and install GPU / NPU drivers on LMDE 7
-#                         (Debian 13 "trixie")
+#  gpu-npu-drivers.sh  -  Detect, select, install, and recover GPU / NPU drivers
+#                         on Debian/Ubuntu-family systems, including custom kernels
 #
 #  Detects (via lspci):
-#    NVIDIA GPUs  -> Debian's NVIDIA driver (kernel module compiled by DKMS)
+#    NVIDIA GPUs  -> Enumerate distro-supported choices, kernel-fit information,
+#                    current driver, and a manual/local-package path
 #    AMD GPUs     -> firmware, Mesa (OpenGL/Vulkan/video), ROCm info tools
 #    Intel GPUs   -> firmware, Mesa, media driver, OpenCL compute runtime
 #    Intel NPUs   -> Intel's NPU user-space driver (latest GitHub release)
@@ -1317,11 +1399,12 @@ EOF_AK_KERNEL_HEADERS
 #  Usage:
 #    ./gpu-npu-drivers.sh       Install. Safe to re-run: finished parts are
 #                               skipped, and failed parts are retried.
-#    ./gpu-npu-drivers.sh -u    Uninstall everything this script installed.
+#    ./gpu-npu-drivers.sh -u       Uninstall everything this script installed.
+#    ./gpu-npu-drivers.sh --manual Install a local driver package directly.
 #
-#  Everything installed is recorded in ~/.tmp/.driverlog. Only apt packages
-#  that were NOT already on the system are recorded, so -u never removes
-#  drivers or software you had before running this script.
+#  Everything installed by the managed path is recorded in ~/.tmp/.driverlog.
+#  Manual-driver experiments additionally create transaction restore points under
+#  DriverTools/Backups. Human-readable change/revert logs are written to Downloads.
 # =============================================================================
 set -euo pipefail
 
@@ -1331,6 +1414,10 @@ SRC_DIR="$LOG_DIR/driver-src"          # downloads and source builds
 MOK_COPY="$LOG_DIR/driver-mok.pub"     # copy of the Secure Boot key we enrolled
 ARCH="$(dpkg --print-architecture)"
 ME="$(id -un)"
+TOOL_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd -P)"
+BACKUP_DIR="$TOOL_DIR/Backups"
+USER_HOME="${HOME:-$(getent passwd "$ME" 2>/dev/null | cut -d: -f6)}"
+DOWNLOADS_DIR="$USER_HOME/Downloads"
 FLAG_DIR=""
 FAILED=()
 
@@ -1342,9 +1429,11 @@ die()  { printf '\033[1;31m[x] %s\033[0m\n' "$*"; exit 1; }
 usage() {
     cat <<EOF
 Usage: $(basename "$0") [option]
-  (none)   Detect GPUs/NPUs and install their drivers (safe to re-run)
-  -u       Uninstall everything this script installed (uses $LOG)
-  -h       Show this help
+  (none)       Detect GPUs/NPUs, show choices, and install drivers
+  --manual     Select/install a local driver package (default: ~/Downloads)
+  --restore    Restore a retained DriverTools/Backups driver restore point
+  -u           Uninstall everything this script installed (uses $LOG)
+  -h           Show this help
 EOF
 }
 
@@ -1431,6 +1520,386 @@ apt_install_available() {
     if (( ${#ok[@]} > 0 )); then apt_install "${ok[@]}"; fi
 }
 
+# ========================================== manual driver transactions ===
+# A manual-driver attempt can involve package upgrades, new repositories, keys,
+# preferences, DKMS registrations, and diagnostic commands.  Before that path
+# begins, keep a machine-readable restore point here rather than in /tmp so the
+# user can inspect/reuse it later.
+package_snapshot() {
+    dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' 2>/dev/null | sort
+}
+
+capture_apt_config() {
+    local dest=$1 rel
+    mkdir -p "$dest"
+    : > "$dest/paths-present.txt"
+    for rel in sources.list sources.list.d preferences preferences.d keyrings trusted.gpg trusted.gpg.d; do
+        if sudo test -e "/etc/apt/$rel"; then
+            echo "$rel" >> "$dest/paths-present.txt"
+            sudo tar -C /etc/apt -cpf - "$rel" 2>/dev/null | tar -C "$dest" -xpf - 2>/dev/null || true
+        fi
+    done
+}
+
+create_driver_restore_point() {
+    local tag=${1:-manual-driver} stamp dir
+    stamp=$(date '+%Y%m%d_%H%M%S')
+    dir="$BACKUP_DIR/${tag}-${stamp}"
+    mkdir -p "$dir/before/apt"
+    package_snapshot > "$dir/before/packages.tsv"
+    apt-mark showmanual 2>/dev/null | sort > "$dir/before/manual.txt" || true
+    apt-mark showauto 2>/dev/null | sort > "$dir/before/auto.txt" || true
+    apt-mark showhold 2>/dev/null | sort > "$dir/before/holds.txt" || true
+    capture_apt_config "$dir/before/apt"
+    dkms status > "$dir/before/dkms-status.txt" 2>&1 || true
+    lsmod > "$dir/before/modules.txt" 2>&1 || true
+    {
+        echo "created=$(date -Is)"
+        echo "kernel=$(uname -r)"
+        echo "tool=$(basename "$0")"
+        echo "user=$ME"
+    } > "$dir/manifest.txt"
+    printf '%s\n' "$dir"
+}
+
+capture_transaction_after() {
+    local dir=$1
+    rm -rf "$dir/after"
+    mkdir -p "$dir/after/apt"
+    package_snapshot > "$dir/after/packages.tsv"
+    apt-mark showmanual 2>/dev/null | sort > "$dir/after/manual.txt" || true
+    apt-mark showauto 2>/dev/null | sort > "$dir/after/auto.txt" || true
+    apt-mark showhold 2>/dev/null | sort > "$dir/after/holds.txt" || true
+    capture_apt_config "$dir/after/apt"
+    dkms status > "$dir/after/dkms-status.txt" 2>&1 || true
+}
+
+transaction_changed() {
+    local dir=$1
+    capture_transaction_after "$dir"
+    ! cmp -s "$dir/before/packages.tsv" "$dir/after/packages.tsv" ||
+    ! diff -qr "$dir/before/apt" "$dir/after/apt" >/dev/null 2>&1 ||
+    ! cmp -s "$dir/before/holds.txt" "$dir/after/holds.txt" ||
+    ! cmp -s "$dir/before/manual.txt" "$dir/after/manual.txt" ||
+    ! cmp -s "$dir/before/auto.txt" "$dir/after/auto.txt"
+}
+
+write_transaction_review() {
+    local dir=$1 selected=${2:-unknown} review stamp
+    capture_transaction_after "$dir"
+    mkdir -p "$DOWNLOADS_DIR"
+    stamp=$(date '+%Y%m%d_%H%M%S')
+    review="$DOWNLOADS_DIR/AutoKernel-Driver-Revert-$stamp.log"
+    {
+        echo "AutoKernel Driver Attempt / Revert Review"
+        echo "=========================================="
+        echo "Generated: $(date -Is)"
+        echo "Restore point: $dir"
+        echo "Selected package: $selected"
+        echo "Running kernel: $(uname -r)"
+        echo
+        echo "PACKAGE CHANGES"
+        echo "---------------"
+        awk -F '\t' 'NR==FNR {v[$1]=$2; next} {cur[$1]=$2; if (!($1 in v)) print "+ installed  "$1" "$2; else if (v[$1] != $2) print "~ version    "$1"  "v[$1]" -> "$2} END {for (p in v) if (!(p in cur)) print "- removed    "p" "v[p]}' \
+            "$dir/before/packages.tsv" "$dir/after/packages.tsv"
+        echo
+        echo "APT CONFIGURATION CHANGES"
+        echo "-------------------------"
+        diff -ruN "$dir/before/apt" "$dir/after/apt" 2>/dev/null || true
+        echo
+        echo "PACKAGE MARK CHANGES"
+        echo "--------------------"
+        echo "-- holds --"; diff -u "$dir/before/holds.txt" "$dir/after/holds.txt" 2>/dev/null || true
+        echo "-- manual --"; diff -u "$dir/before/manual.txt" "$dir/after/manual.txt" 2>/dev/null || true
+        echo "-- auto --"; diff -u "$dir/before/auto.txt" "$dir/after/auto.txt" 2>/dev/null || true
+        echo
+        echo "ROLLBACK RESULTS"
+        echo "----------------"
+        echo "Pending: rollback has not run yet."
+    } > "$review"
+    printf '%s\n' "$review"
+}
+
+restore_apt_config() {
+    local dir=$1 rel
+    info "Restoring APT sources, preferences, and keyring configuration"
+    for rel in sources.list sources.list.d preferences preferences.d keyrings trusted.gpg trusted.gpg.d; do
+        sudo rm -rf -- "/etc/apt/$rel"
+    done
+    while IFS= read -r rel; do
+        [[ -n $rel && -e "$dir/before/apt/$rel" ]] || continue
+        sudo tar -C "$dir/before/apt" -cpf - "$rel" 2>/dev/null | sudo tar -C /etc/apt -xpf - 2>/dev/null || true
+    done < "$dir/before/apt/paths-present.txt"
+}
+
+restore_package_marks() {
+    local dir=$1 cur=() desired=() p
+    mapfile -t cur < <(apt-mark showhold 2>/dev/null || true)
+    if (( ${#cur[@]} )); then sudo apt-mark unhold "${cur[@]}" >/dev/null 2>&1 || true; fi
+    mapfile -t desired < "$dir/before/holds.txt"
+    if (( ${#desired[@]} )); then sudo apt-mark hold "${desired[@]}" >/dev/null 2>&1 || true; fi
+
+    mapfile -t desired < "$dir/before/manual.txt"
+    if (( ${#desired[@]} )); then sudo apt-mark manual "${desired[@]}" >/dev/null 2>&1 || true; fi
+    mapfile -t desired < "$dir/before/auto.txt"
+    if (( ${#desired[@]} )); then sudo apt-mark auto "${desired[@]}" >/dev/null 2>&1 || true; fi
+}
+
+restore_package_state() {
+    local dir=$1 review=$2 p v current before_file="$dir/before/packages.tsv"
+    local restore_specs=() extra=()
+    declare -A before=() now=()
+    while IFS=$'\t' read -r p v _; do [[ -n $p ]] && before["$p"]="$v"; done < "$before_file"
+    while IFS=$'\t' read -r p v _; do [[ -n $p ]] && now["$p"]="$v"; done < <(package_snapshot)
+
+    for p in "${!before[@]}"; do
+        if [[ ${now[$p]+x} != x || ${now[$p]} != "${before[$p]}" ]]; then
+            restore_specs+=("$p=${before[$p]}")
+        fi
+    done
+    for p in "${!now[@]}"; do
+        [[ ${before[$p]+x} == x ]] || extra+=("$p")
+    done
+
+    if (( ${#restore_specs[@]} )); then
+        info "Restoring previous package versions where available"
+        if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "${restore_specs[@]}" 2>&1 | tee -a "$review"; then
+            warn "Some previous package versions could not be restored automatically; see $review"
+        fi
+    fi
+    if (( ${#extra[@]} )); then
+        info "Removing packages that were not present at the restore point"
+        if ! sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y "${extra[@]}" 2>&1 | tee -a "$review"; then
+            warn "Some newly added packages could not be removed automatically; see $review"
+        fi
+    fi
+    sudo dpkg --configure -a 2>&1 | tee -a "$review" || true
+}
+
+revert_driver_transaction() {
+    local dir=$1 review=$2
+    {
+        echo
+        echo "ROLLBACK EXECUTION"
+        echo "------------------"
+        echo "Started: $(date -Is)"
+    } >> "$review"
+    restore_apt_config "$dir"
+    sudo apt-get update 2>&1 | tee -a "$review" || true
+    restore_package_state "$dir" "$review"
+    restore_package_marks "$dir"
+    if command -v update-initramfs >/dev/null 2>&1; then
+        sudo update-initramfs -u -k "$(uname -r)" 2>&1 | tee -a "$review" || true
+    fi
+    {
+        echo "Finished: $(date -Is)"
+        echo "Restore data retained at: $dir"
+    } >> "$review"
+    info "Restore data retained at: $dir"
+    info "Review log: $review"
+}
+
+kernel_package_classification() {
+    local pkg=$1 deps
+    deps=$(apt-cache depends "$pkg" 2>/dev/null || true)
+    if grep -Eqi 'nvidia.*dkms|dkms.*nvidia' <<<"$deps"; then
+        echo "current/custom kernel via DKMS (kernel build files required)"
+    elif grep -Eqi 'linux-modules-nvidia' <<<"$deps"; then
+        echo "distro prebuilt kernel module (matching distro kernel may be required)"
+    else
+        echo "package-managed; kernel fit will be verified during preflight"
+    fi
+}
+
+ensure_running_kernel_build_ready() {
+    local k="$(uname -r)" helper
+    if [[ -e /lib/modules/$k/build && -f /lib/modules/$k/build/Makefile ]]; then
+        info "Kernel build files available for $k"
+        return 0
+    fi
+    if pkg_available "linux-headers-$k"; then
+        apt_install "linux-headers-$k" && return 0
+    fi
+    helper="$TOOL_DIR/kernel-headers-setup.sh"
+    if [[ -f $helper ]]; then
+        warn "Kernel $k needs external-module build preparation."
+        read -r -p "    Run the Tier 4 helper for this/custom kernels now? [Y/n] " answer
+        [[ $answer =~ ^[Nn] ]] && return 1
+        bash "$helper"
+        [[ -e /lib/modules/$k/build && -f /lib/modules/$k/build/Makefile ]]
+        return $?
+    fi
+    warn "No build files found for running kernel $k."
+    return 1
+}
+
+restore_previous_backup() {
+    local dirs=() d choice selected review safety label
+    mkdir -p "$BACKUP_DIR" "$DOWNLOADS_DIR"
+    while IFS= read -r d; do dirs+=("$d"); done < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '*-*' -print 2>/dev/null | sort -r)
+    if (( ${#dirs[@]} == 0 )); then
+        info "No retained driver restore points found in $BACKUP_DIR"
+        return 0
+    fi
+    echo "Retained driver restore points:"
+    for i in "${!dirs[@]}"; do
+        label=$(basename "${dirs[$i]}")
+        printf '    %d) %s' "$((i+1))" "$label"
+        [[ -f ${dirs[$i]}/manifest.txt ]] && printf '  [%s]' "$(sed -n 's/^kernel=//p' "${dirs[$i]}/manifest.txt" | head -n1)"
+        echo
+    done
+    echo "    Q) Cancel"
+    read -r -p "Restore which backup? " choice
+    [[ $choice =~ ^[Qq]$ ]] && return 0
+    if ! [[ $choice =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#dirs[@]} )); then
+        warn "Invalid restore-point selection."
+        return 1
+    fi
+    selected=${dirs[$((choice-1))]}
+    [[ -f $selected/before/packages.tsv && -f $selected/before/apt/paths-present.txt ]] || {
+        warn "That backup is incomplete and cannot be restored automatically: $selected"
+        return 1
+    }
+    echo
+    warn "This restores tracked package/APT configuration to the selected restore point."
+    info "Selected: $selected"
+    read -r -p "Continue? [y/N] " choice
+    [[ $choice =~ ^[Yy]$ ]] || return 0
+
+    # Make a new checkpoint of the current state before moving backward, so a
+    # restore itself is reversible if the older configuration is undesirable.
+    safety=$(create_driver_restore_point pre-restore)
+    info "Current-state safety backup: $safety"
+    review=$(write_transaction_review "$selected" "restore request")
+    revert_driver_transaction "$selected" "$review"
+    info "The state from immediately before this restore is retained at: $safety"
+}
+
+manual_driver_package() {
+    local selected="" choice i pkgname restore review answer rc
+    local files=()
+    mkdir -p "$DOWNLOADS_DIR" "$BACKUP_DIR"
+    mapfile -t files < <(find "$DOWNLOADS_DIR" -maxdepth 1 -type f \( -name '*.deb' -o -name '*.run' -o -name '*.ko' -o -name '*.tar.gz' -o -name '*.tar.xz' \) -printf '%f\n' 2>/dev/null | sort)
+
+    log "Manual/local driver package"
+    info "Default example/search location: $DOWNLOADS_DIR"
+    if (( ${#files[@]} )); then
+        echo
+        for ((i=0; i<${#files[@]}; i++)); do printf '    %d) %s\n' "$((i+1))" "${files[$i]}"; done
+        printf '    %d) Enter another path manually\n' "$(( ${#files[@]} + 1 ))"
+        read -r -p "Select package: " choice
+        if [[ $choice =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#files[@]} )); then
+            selected="$DOWNLOADS_DIR/${files[$((choice-1))]}"
+        else
+            read -e -r -p "Package path [$DOWNLOADS_DIR/]: " selected
+            [[ -n $selected ]] || selected="$DOWNLOADS_DIR/"
+        fi
+    else
+        info "No driver packages were found there."
+        read -e -r -p "Enter package path [$DOWNLOADS_DIR/]: " selected
+        [[ -n $selected ]] || selected="$DOWNLOADS_DIR/"
+    fi
+    selected=${selected/#\~/$USER_HOME}
+    [[ -f $selected ]] || { warn "Not a file: $selected"; return 1; }
+
+    case "$selected" in
+        *.ko)
+            info "A .ko is already a compiled kernel module; use Option 23 Tier 3 to insert it."
+            return 1 ;;
+        *.tar.gz|*.tar.xz|*.tgz)
+            info "This is a source/archive package, not an APT package. Extract/build it manually or use the maintenance shell."
+            ;;
+        *.run)
+            warn "Vendor .run installers bypass APT's dependency model. AutoKernel can still checkpoint APT/package state,"
+            warn "but arbitrary files changed by the vendor installer may not be completely reversible."
+            ;;
+        *.deb)
+            echo
+            info "Package metadata:"
+            dpkg-deb -f "$selected" Package Version Architecture Depends Pre-Depends Recommends 2>/dev/null | sed 's/^/      /' || true
+            ;;
+    esac
+
+    restore=$(create_driver_restore_point manual-driver)
+    info "Restore point created: $restore"
+    echo "selected=$selected" >> "$restore/manifest.txt"
+
+    while true; do
+        rc=1
+        case "$selected" in
+            *.deb)
+                pkgname=$(dpkg-deb -f "$selected" Package 2>/dev/null || true)
+                info "Attempting installation with APT so repository dependencies can be satisfied."
+                set +e
+                sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$selected" 2>&1 | tee "$restore/last-install.log"
+                rc=${PIPESTATUS[0]}
+                set -e
+                if (( rc == 0 )) && [[ -n $pkgname ]] && is_installed "$pkgname"; then rc=0; else rc=1; fi
+                ;;
+            *.run)
+                chmod +x "$selected" 2>/dev/null || true
+                set +e; sudo "$selected" 2>&1 | tee "$restore/last-install.log"; rc=${PIPESTATUS[0]}; set -e ;;
+            *)
+                warn "Use the maintenance shell to handle this package/archive."
+                rc=1 ;;
+        esac
+
+        if (( rc == 0 )); then
+            okmsg="Manual driver package installation completed."
+            info "$okmsg"
+            capture_transaction_after "$restore"
+            # Record newly installed packages so Option 24 can later remove managed additions.
+            while IFS=$'\t' read -r p _; do
+                grep -q "^${p}"$'\t' "$restore/before/packages.tsv" || record "APT $p"
+            done < "$restore/after/packages.tsv"
+            info "Pre-install backup retained at: $restore"
+            return 0
+        fi
+
+        warn "The selected driver/package did not install completely."
+        if [[ -s $restore/last-install.log ]]; then
+            info "Last installer output: $restore/last-install.log"
+            grep -E 'Depends:|PreDepends:|but it is not installable|unmet dependencies|held broken|Conflicts:' "$restore/last-install.log" | tail -n 20 | sed 's/^/      /' || true
+        fi
+        echo
+        read -r -p "Enter the driver maintenance shell to adjust sources/dependencies? [Y/n] " answer
+        if [[ ! $answer =~ ^[Nn] ]]; then
+            echo ""
+            echo "AutoKernel Driver Maintenance Shell"
+            echo "-----------------------------------"
+            echo "Restore point : $restore"
+            echo "Selected file : $selected"
+            echo "Running kernel: $(uname -r)"
+            echo "You may add/fix APT sources, install dependencies, inspect logs, etc."
+            echo "Type 'exit' when finished to return to AutoKernel."
+            sudo -E bash
+        fi
+        echo
+        read -r -p "Retry this driver installation? [Y/n] " answer
+        if [[ ! $answer =~ ^[Nn] ]]; then
+            continue
+        fi
+
+        if transaction_changed "$restore"; then
+            review=$(write_transaction_review "$restore" "$selected")
+            echo
+            warn "The incomplete attempt changed packages and/or APT configuration."
+            info "A review log was saved before rollback at: $review"
+            read -r -p "Revert the tracked changes to the pre-attempt configuration? [Y/n] " answer
+            if [[ ! $answer =~ ^[Nn] ]]; then
+                revert_driver_transaction "$restore" "$review"
+            else
+                info "Changes kept. Restore point remains at: $restore"
+                info "Review log: $review"
+            fi
+        else
+            info "No tracked package/APT changes were detected; nothing to revert."
+            info "Restore point retained at: $restore"
+        fi
+        return 1
+    done
+}
+
 # ======================================================= system changes ===
 add_group() {
     local g=$1
@@ -1511,47 +1980,89 @@ secure_boot_on() {
 
 # =========================================================== components ===
 install_nvidia() {
-    log "NVIDIA GPU driver"
-    if [[ -n $(get_state nvidia) ]]; then info "Already installed ($(get_state nvidia)), skipping"; return 0; fi
+    log "NVIDIA GPU driver selection"
 
-    if ! pkg_available nvidia-detect; then
-        warn "NVIDIA drivers aren't available from your repositories. Enable the"
-        warn "'contrib' and 'non-free' components in Software Sources (mintsources),"
-        warn "then run this script again."
-        return 1
+    local current="" report="" recommended="" p choice selected="" answer
+    local candidates=() seen=" "
+    if command -v nvidia-smi >/dev/null 2>&1; then
+        current=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>/dev/null | head -n1 || true)
     fi
-    apt_install nvidia-detect
+    [[ -n $current ]] && info "Current working NVIDIA driver: $current"
 
-    # Debian's nvidia-detect picks the right driver series for your card.
-    local report rec
-    report=$(nvidia-detect 2>&1 || true)
-    rec=$(awk '/recommended to install the/ {getline; print $1; exit}' <<<"$report")
-    if [[ -z $rec ]]; then
-        warn "Debian's driver doesn't list support for this card. nvidia-detect said:"
-        printf '%s\n' "$report" | sed 's/^/      /'
-        warn "Very new cards can need a newer driver than Debian 13 ships."
-        return 1
+    # Ubuntu-family systems can advertise several supported branches for one GPU.
+    if command -v ubuntu-drivers >/dev/null 2>&1; then
+        report=$(ubuntu-drivers devices 2>&1 || true)
+        while read -r p; do
+            [[ -n $p && $seen != *" $p "* ]] || continue
+            candidates+=("$p"); seen+="$p "
+        done < <(awk '/driver[[:space:]]*:/ {for(i=1;i<=NF;i++) if($i==":") {print $(i+1); break}}' <<<"$report")
+        recommended=$(awk '/driver[[:space:]]*:/ && /recommended/ {for(i=1;i<=NF;i++) if($i==":") {print $(i+1); exit}}' <<<"$report")
     fi
-    info "Recommended driver package: $rec"
 
-    # Kernel headers metapackage keeps DKMS rebuilding the module on kernel updates.
-    apt_install "linux-headers-$ARCH" dkms
-    apt_install_available firmware-misc-nonfree
-    apt_install "$rec" || {
-        # Make sure -u can remove the half-configured packages a failed build leaves.
-        local p
-        for p in "$rec" nvidia-kernel-dkms; do
-            if is_present "$p" && grep -q '^APT .*nvidia' "$LOG"; then record "APT $p"; fi
+    # Debian/LMDE recommendation.
+    if command -v nvidia-detect >/dev/null 2>&1 || pkg_available nvidia-detect; then
+        is_installed nvidia-detect || apt_install nvidia-detect || true
+        if command -v nvidia-detect >/dev/null 2>&1; then
+            report=$(nvidia-detect 2>&1 || true)
+            p=$(awk '/recommended to install the/ {getline; print $1; exit}' <<<"$report")
+            if [[ -n $p && $seen != *" $p "* ]]; then candidates+=("$p"); seen+="$p "; fi
+            [[ -n $recommended ]] || recommended=$p
+        fi
+    fi
+
+    echo
+    info "Running kernel: $(uname -r)"
+    if (( ${#candidates[@]} )); then
+        echo "    Driver choices reported for this hardware by the OS driver tools:"
+        for i in "${!candidates[@]}"; do
+            p=${candidates[$i]}
+            printf '    %d) %-34s %s%s\n' "$((i+1))" "$p" "$(kernel_package_classification "$p")" "$([[ $p == "$recommended" ]] && echo '  [recommended]' || true)"
         done
-        warn "The NVIDIA kernel module failed to compile. Its build log is at:"
-        warn "  /var/lib/dkms/nvidia-current/*/build/make.log"
+    else
+        warn "No NVIDIA driver metapackages were discovered in the configured repositories."
+    fi
+    printf '    M) Manual/local driver package (default: %s)\n' "$DOWNLOADS_DIR"
+    [[ -n $current ]] && echo "    K) Keep the currently working driver"
+    echo "    Q) Return without changing the NVIDIA driver"
+    read -r -p "Driver choice: " choice
+
+    case "$choice" in
+        [Mm]) manual_driver_package; return $? ;;
+        [Kk]) [[ -n $current ]] && { info "Keeping current NVIDIA driver $current"; set_state nvidia "existing-$current"; return 0; } ;;
+        [Qq]) info "NVIDIA driver unchanged."; return 0 ;;
+        *)
+            if [[ $choice =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#candidates[@]} )); then
+                selected=${candidates[$((choice-1))]}
+            else
+                warn "Invalid NVIDIA driver selection."
+                return 1
+            fi
+            ;;
+    esac
+
+    info "Selected: $selected"
+    info "Kernel path: $(kernel_package_classification "$selected")"
+    apt_install dkms || true
+    # DKMS-capable packages should work with custom kernels once Tier 4 has made
+    # the running kernel buildable. Prebuilt-only packages are allowed, but APT's
+    # dependency solver decides whether a matching distro kernel/module exists.
+    if apt-cache depends "$selected" 2>/dev/null | grep -Eqi 'nvidia.*dkms|dkms.*nvidia'; then
+        ensure_running_kernel_build_ready || {
+            warn "The selected DKMS driver cannot yet build for $(uname -r)."
+            return 1
+        }
+    fi
+    apt_install_available firmware-misc-nonfree
+    apt_install "$selected" || {
+        warn "The selected NVIDIA package did not install completely."
+        warn "You can re-run this selector and use the Manual/local package path to obtain"
+        warn "a transaction backup plus maintenance-shell/retry/revert workflow."
         return 1
     }
     apt_install_available nvidia-smi
-    set_state nvidia "$rec"
+    set_state nvidia "$selected"
     flag reboot
 }
-
 install_amd_gpu() {
     log "AMD GPU support (the amdgpu kernel driver is built into the kernel)"
     if [[ -n $(get_state amdgpu) ]]; then info "Already installed, skipping"; return 0; fi
@@ -1779,9 +2290,7 @@ do_install() {
     read -r -p "Install drivers for the devices above? [Y/n] " answer
     [[ $answer =~ ^[Nn] ]] && return 0
 
-    if (( HAS_NVIDIA || HAS_AMD_NPU )) && [[ -z $(get_state nvidia) ]]; then
-        prepare_custom_kernels
-    fi
+    if (( HAS_AMD_NPU )); then prepare_custom_kernels; fi
     if (( HAS_NVIDIA ));    then run_component install_nvidia;    fi
     if (( HAS_AMD ));       then run_component install_amd_gpu;   fi
     if (( HAS_INTEL ));     then run_component install_intel_gpu; fi
@@ -1889,6 +2398,8 @@ do_uninstall() {
 
 case "${1:-}" in
     "")              do_install ;;
+    --manual)        init_log; FLAG_DIR=$(mktemp -d); trap 'rm -rf "$FLAG_DIR"' EXIT; manual_driver_package ;;
+    --restore)       init_log; FLAG_DIR=$(mktemp -d); trap 'rm -rf "$FLAG_DIR"' EXIT; restore_previous_backup ;;
     -u|--uninstall)  do_uninstall ;;
     -h|--help)       usage ;;
     *)               usage; exit 1 ;;
@@ -2580,7 +3091,285 @@ EOF_AK_VIRTUAL_AI
                   "$tools_dir"/virtual-ai-drivers.sh
     }
 
-    # Generates the driver tools, then runs one. Usage: run_tool <script name> [-u]
+    # ------------------------------------------------------------------------
+    # Kernel backup / removal support for Option 24.
+    # Installed-kernel payloads are intentionally kept with the driver/kernel
+    # utilities rather than scattered through a user's home directory.
+    # ------------------------------------------------------------------------
+    autokernel_kernel_backup_dir() {
+        printf '%s\n' "$(autokernel_driver_tools_dir)/KBackup"
+    }
+
+    autokernel_privileged() {
+        if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
+            "$@"
+        else
+            sudo "$@"
+        fi
+    }
+
+    autokernel_list_installed_kernels() {
+        local v
+        {
+            for v in /boot/vmlinuz-*; do
+                [[ -e "$v" ]] && basename "$v" | sed 's/^vmlinuz-//'
+            done
+            for v in /lib/modules/*; do
+                [[ -d "$v" ]] && basename "$v"
+            done
+        } | awk 'NF && !seen[$0]++' | sort -V
+    }
+
+    autokernel_kernel_packages() {
+        local version="$1"
+        dpkg-query -W -f='${Package}\t${Version}\n' 2>/dev/null | \
+            awk -F '\t' -v v="$version" '
+                index($1, v) && $1 ~ /^linux-(image|image-unsigned|modules|modules-extra|headers)-/ {print $1 "\t" $2}
+            ' | sort -u
+    }
+
+    autokernel_kernel_is_packaged() {
+        local version="$1"
+        [[ -n "$(autokernel_kernel_packages "$version")" ]]
+    }
+
+    autokernel_kernel_capture_debs() {
+        local version="$1" backup="$2" line pkg ver
+        mkdir -p "$backup/packages"
+        while IFS=$'\t' read -r pkg ver; do
+            [[ -n "$pkg" && -n "$ver" ]] || continue
+            printf '%s\t%s\n' "$pkg" "$ver" >> "$backup/packages.tsv"
+            if [[ -f /var/cache/apt/archives/${pkg}_${ver}_*.deb ]]; then
+                cp -a /var/cache/apt/archives/${pkg}_${ver}_*.deb "$backup/packages/" 2>/dev/null || true
+            elif command -v apt-get >/dev/null 2>&1; then
+                ( cd "$backup/packages" && apt-get download "$pkg=$ver" >/dev/null 2>&1 ) || true
+            fi
+        done < <(autokernel_kernel_packages "$version")
+    }
+
+    autokernel_kernel_backup_payload() {
+        local version="$1" backup="$2" mode="$3" p rel link target
+        mkdir -p "$backup/boot" "$backup/lib/modules" "$backup/meta"
+        printf 'version=%s\nmode=%s\nrunning=%s\ndate=%s\n' \
+            "$version" "$mode" "$(uname -r)" "$(date -Is 2>/dev/null || date)" > "$backup/manifest.txt"
+
+        for p in "/boot/vmlinuz-$version" "/boot/System.map-$version" "/boot/config-$version" \
+                 "/boot/initrd.img-$version" "/boot/initramfs-$version.img"; do
+            [[ -e "$p" || -L "$p" ]] || continue
+            cp -a -- "$p" "$backup/boot/" || return 1
+        done
+        if [[ -d "/lib/modules/$version" ]]; then
+            cp -a -- "/lib/modules/$version" "$backup/lib/modules/" || return 1
+        fi
+
+        : > "$backup/meta/symlinks.tsv"
+        for link in /vmlinuz /vmlinuz.old /initrd.img /initrd.img.old; do
+            if [[ -L "$link" ]]; then
+                target=$(readlink "$link")
+                printf '%s\t%s\n' "$link" "$target" >> "$backup/meta/symlinks.tsv"
+            fi
+        done
+
+        if autokernel_kernel_is_packaged "$version"; then
+            : > "$backup/packages.tsv"
+            autokernel_kernel_capture_debs "$version" "$backup"
+        fi
+    }
+
+    autokernel_kernel_remove_custom_payload() {
+        local version="$1" backup="$2" p link target
+        for p in "/boot/vmlinuz-$version" "/boot/System.map-$version" "/boot/config-$version" \
+                 "/boot/initrd.img-$version" "/boot/initramfs-$version.img"; do
+            [[ -e "$p" || -L "$p" ]] || continue
+            autokernel_privileged rm -f -- "$p" || return 1
+        done
+        if [[ -d "/lib/modules/$version" ]]; then
+            autokernel_privileged rm -rf -- "/lib/modules/$version" || return 1
+        fi
+        # make/installkernel may have pointed the convenience symlinks at this
+        # kernel. Remove only links that reference the version being retired;
+        # their original targets remain recorded in the backup metadata.
+        for link in /vmlinuz /vmlinuz.old /initrd.img /initrd.img.old; do
+            [[ -L "$link" ]] || continue
+            target=$(readlink "$link")
+            if [[ "$target" == *"$version"* ]]; then
+                autokernel_privileged rm -f -- "$link" || true
+            fi
+        done
+    }
+
+    autokernel_kernel_refresh_bootlist() {
+        if command -v update-grub >/dev/null 2>&1; then
+            autokernel_privileged update-grub
+        elif command -v grub-mkconfig >/dev/null 2>&1 && [[ -d /boot/grub ]]; then
+            autokernel_privileged grub-mkconfig -o /boot/grub/grub.cfg
+        else
+            echo "[!] GRUB refresh command was not found. Refresh the bootloader manually."
+            return 1
+        fi
+    }
+
+    autokernel_uninstall_kernel_version() {
+        local versions=() version choice i mode backup root pkgline pkg packages=() answer
+        root="$(autokernel_kernel_backup_dir)"
+        mkdir -p "$root" || { echo "Error: cannot create $root"; return 1; }
+        mapfile -t versions < <(autokernel_list_installed_kernels)
+        if (( ${#versions[@]} == 0 )); then
+            echo "No installed kernels were found in /boot or /lib/modules."
+            return 0
+        fi
+
+        echo "Installed kernels:"
+        for i in "${!versions[@]}"; do
+            version="${versions[$i]}"
+            if [[ "$version" == "$(uname -r)" ]]; then
+                printf '  %d) %s  [RUNNING - protected]\n' "$((i+1))" "$version"
+            elif autokernel_kernel_is_packaged "$version"; then
+                printf '  %d) %s  [package-managed]\n' "$((i+1))" "$version"
+            else
+                printf '  %d) %s  [local/custom]\n' "$((i+1))" "$version"
+            fi
+        done
+        echo "  Q) Cancel"
+        read -r -p "Kernel version to back up and uninstall: " choice
+        [[ "$choice" =~ ^[Qq]$ ]] && return 0
+        if ! [[ "$choice" =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#versions[@]} )); then
+            echo "Invalid kernel selection."
+            return 1
+        fi
+        version="${versions[$((choice-1))]}"
+        if [[ "$version" == "$(uname -r)" ]]; then
+            echo "Refusing to uninstall the currently running kernel: $version"
+            echo "Boot another installed kernel first, then return to Option 24."
+            return 1
+        fi
+
+        if autokernel_kernel_is_packaged "$version"; then mode="package"; else mode="custom"; fi
+        backup="$root/$version/$(date '+%Y%m%d_%H%M%S')"
+        mkdir -p "$backup" || return 1
+        echo ""
+        echo "Selected kernel : $version"
+        echo "Classification  : $mode"
+        echo "Backup location : $backup"
+        read -r -p "Back up and remove this kernel from the boot list? [y/N] " answer
+        [[ "$answer" =~ ^[Yy]$ ]] || { rmdir "$backup" 2>/dev/null || true; return 0; }
+
+        echo "Backing up installed kernel files..."
+        autokernel_kernel_backup_payload "$version" "$backup" "$mode" || {
+            echo "[!] Backup failed; kernel removal cancelled."
+            return 1
+        }
+
+        if [[ "$mode" == package ]]; then
+            while IFS=$'\t' read -r pkg _; do [[ -n "$pkg" ]] && packages+=("$pkg"); done < "$backup/packages.tsv"
+            if (( ${#packages[@]} == 0 )); then
+                echo "[!] Could not identify owning kernel packages; removal cancelled after backup."
+                return 1
+            fi
+            printf 'Packages to purge:\n'; printf '  %s\n' "${packages[@]}"
+            read -r -p "Proceed with APT purge? [y/N] " answer
+            [[ "$answer" =~ ^[Yy]$ ]] || { echo "Backup retained; no packages removed."; return 0; }
+            autokernel_privileged apt-get purge -y "${packages[@]}" || {
+                echo "[!] APT reported a problem. Backup retained at $backup"
+                return 1
+            }
+        else
+            # We copied first so a failed backup cannot destroy the only copy.
+            # Remove the live payload only after the KBackup copy is complete.
+            autokernel_kernel_remove_custom_payload "$version" "$backup" || {
+                echo "[!] Could not remove all custom-kernel files. Backup retained at $backup"
+                return 1
+            }
+        fi
+
+        autokernel_kernel_refresh_bootlist || true
+        echo ""
+        echo "Kernel $version was removed from the installed boot set."
+        echo "Retained kernel backup: $backup"
+        echo "Its source/build tree under AutoKernel/Kernel is not removed."
+    }
+
+    autokernel_restore_kernel_backup() {
+        local root versions=() d choice selected version mode answer debs=() p
+        root="$(autokernel_kernel_backup_dir)"
+        [[ -d "$root" ]] || { echo "No kernel backups found in $root"; return 0; }
+        mapfile -t versions < <(find "$root" -mindepth 3 -maxdepth 3 -type f -name manifest.txt -printf '%h\n' 2>/dev/null | sort -r)
+        if (( ${#versions[@]} == 0 )); then
+            echo "No restorable kernel backups found in $root"
+            return 0
+        fi
+        echo "Retained kernel backups:"
+        for i in "${!versions[@]}"; do
+            d="${versions[$i]}"
+            version=$(sed -n 's/^version=//p' "$d/manifest.txt" | head -n1)
+            mode=$(sed -n 's/^mode=//p' "$d/manifest.txt" | head -n1)
+            printf '  %d) %s  [%s]  %s\n' "$((i+1))" "$version" "$mode" "$(basename "$d")"
+        done
+        echo "  Q) Cancel"
+        read -r -p "Restore which kernel backup? " choice
+        [[ "$choice" =~ ^[Qq]$ ]] && return 0
+        if ! [[ "$choice" =~ ^[0-9]+$ ]] || (( choice < 1 || choice > ${#versions[@]} )); then
+            echo "Invalid backup selection."
+            return 1
+        fi
+        selected="${versions[$((choice-1))]}"
+        version=$(sed -n 's/^version=//p' "$selected/manifest.txt" | head -n1)
+        mode=$(sed -n 's/^mode=//p' "$selected/manifest.txt" | head -n1)
+        echo "Selected: kernel $version ($mode)"
+        read -r -p "Restore this kernel to the installed boot set? [y/N] " answer
+        [[ "$answer" =~ ^[Yy]$ ]] || return 0
+
+        if [[ "$mode" == package ]]; then
+            mapfile -t debs < <(find "$selected/packages" -maxdepth 1 -type f -name '*.deb' -print 2>/dev/null | sort)
+            if (( ${#debs[@]} )); then
+                echo "Reinstalling retained package files..."
+                autokernel_privileged apt-get install -y "${debs[@]}" || {
+                    echo "[!] Cached package restore failed. Backup remains at $selected"
+                    return 1
+                }
+            else
+                echo "[!] No cached .deb files were retained for this package-managed kernel."
+                echo "Use the package/version list in $selected/packages.tsv to reinstall it."
+                return 1
+            fi
+        else
+            for p in "$selected"/boot/*; do
+                [[ -e "$p" || -L "$p" ]] || continue
+                autokernel_privileged cp -a -- "$p" /boot/ || return 1
+            done
+            if [[ -d "$selected/lib/modules/$version" ]]; then
+                autokernel_privileged cp -a -- "$selected/lib/modules/$version" /lib/modules/ || return 1
+            fi
+            if [[ -f "$selected/meta/symlinks.tsv" ]]; then
+                while IFS=$'\t' read -r link target; do
+                    [[ -n "$link" && -n "$target" && "$target" == *"$version"* ]] || continue
+                    if [[ ! -e "$link" && ! -L "$link" ]]; then
+                        autokernel_privileged ln -s -- "$target" "$link" || true
+                    fi
+                done < "$selected/meta/symlinks.tsv"
+            fi
+        fi
+        autokernel_kernel_refresh_bootlist || true
+        echo "Kernel $version restored from: $selected"
+    }
+
+    autokernel_kernel_backup_menu() {
+        local choice
+        echo "======================================================================="
+        echo "                    Kernel Backup / Uninstall                          "
+        echo "======================================================================="
+        echo "1) List, back up, and uninstall an installed kernel version"
+        echo "2) Restore a kernel from DriverTools/KBackup"
+        echo "3) Return"
+        read -r -p "Choice (1-3): " choice
+        case "$choice" in
+            1) autokernel_uninstall_kernel_version ;;
+            2) autokernel_restore_kernel_backup ;;
+            *) return 0 ;;
+        esac
+    }
+
+    # Generates the driver tools, then runs one. Usage: run_tool <script name> [tool option]
     # The tools refuse to run as root (they call sudo themselves and keep their
     # logs in the user's ~/.tmp), so under sudo they run as the invoking user.
     run_tool() {
@@ -4215,14 +5004,98 @@ show_menu() {
 # ISOLATED KERNEL BUILD FUNCTIONS
 # ==========================================
 
-step_0_prereqs() {
-    if [ -z "$VeRSioN" ]; then
-        echo -n "Type the kernel version desired ex: 6.7.9: "
-        read -r VeRSioN
+autokernel_select_kernel_version() {
+    local selection current_index=0 i version
+    local detected_versions=()
+
+    # Discover source trees already present in AutoKernel's Kernel workspace.
+    # This keeps the active build target session-local in VeRSioN while allowing
+    # the user to switch between downloaded/extracted kernels without restarting.
+    if [[ -d "$DEV_KERNEL" ]]; then
+        while IFS= read -r version; do
+            [[ -n "$version" ]] && detected_versions+=("$version")
+        done < <(
+            find "$DEV_KERNEL" -maxdepth 1 -mindepth 1 -type d -name 'linux-*' -printf '%f\n' 2>/dev/null                 | sed 's/^linux-//' | sort -V -u
+        )
     fi
-    echo "Installing prerequisits..."
-    apt-get update
-    apt-get install build-essential libncurses-dev bison flex libssl-dev libelf-dev rsync wget gpg bc dwarves -y
+
+    echo ""
+    echo "Active kernel version: ${VeRSioN:-Not Set}"
+    if (( ${#detected_versions[@]} > 0 )); then
+        echo "Downloaded/extracted kernel source trees:"
+        for i in "${!detected_versions[@]}"; do
+            printf '  %d) %s' "$((i + 1))" "${detected_versions[$i]}"
+            [[ "${detected_versions[$i]}" == "${VeRSioN:-}" ]] && printf '  [active]'
+            printf '\n'
+        done
+    else
+        echo "No extracted linux-* source trees were detected in:"
+        echo "  $DEV_KERNEL"
+    fi
+
+    if [[ -n "${VeRSioN:-}" ]]; then
+        echo "  K) Keep current version: $VeRSioN"
+    fi
+    echo "  M) Enter a kernel version manually"
+    echo ""
+    read -r -p "Select kernel version [${VeRSioN:+K/}1-${#detected_versions[@]}/M]: " selection
+
+    if [[ -z "$selection" && -n "${VeRSioN:-}" ]]; then
+        selection="K"
+    fi
+
+    case "$selection" in
+        K|k)
+            [[ -n "${VeRSioN:-}" ]] || {
+                echo "No current kernel version is set."
+                return 1
+            }
+            ;;
+        M|m|"")
+            read -r -p "Type the kernel version desired ex: 6.7.9: " version
+            [[ -n "$version" ]] || {
+                echo "Kernel version was not changed."
+                return 1
+            }
+            VeRSioN="$version"
+            ;;
+        *)
+            if [[ "$selection" =~ ^[0-9]+$ ]] && (( selection >= 1 && selection <= ${#detected_versions[@]} )); then
+                VeRSioN="${detected_versions[$((selection - 1))]}"
+            else
+                echo "Invalid kernel selection."
+                return 1
+            fi
+            ;;
+    esac
+
+    export VeRSioN
+    echo "Active kernel version is now: $VeRSioN"
+    if [[ -d "$DEV_KERNEL/linux-$VeRSioN" ]]; then
+        echo "Kernel source tree: $DEV_KERNEL/linux-$VeRSioN"
+    else
+        echo "Kernel source tree has not been extracted yet for $VeRSioN."
+    fi
+}
+
+step_0_prereqs() {
+    if [[ -z "${VeRSioN:-}" ]]; then
+        autokernel_select_kernel_version || return 1
+    else
+        echo "Kernel prerequisites have a current session target: $VeRSioN"
+        read -r -p "Keep $VeRSioN, or select/switch kernel version now? [K/s]: " kernel_switch
+        if [[ "$kernel_switch" == [Ss] ]]; then
+            autokernel_select_kernel_version || return 1
+        fi
+    fi
+    echo "Installing prerequisits for kernel work on: $VeRSioN"
+    if [[ ${EUID:-$(id -u)} -eq 0 ]]; then
+        apt-get update
+        apt-get install build-essential libncurses-dev bison flex libssl-dev libelf-dev rsync wget gpg bc dwarves -y
+    else
+        sudo apt-get update
+        sudo apt-get install build-essential libncurses-dev bison flex libssl-dev libelf-dev rsync wget gpg bc dwarves -y
+    fi
 }
 
 step_1_download() {
@@ -9255,9 +10128,78 @@ pid_is_alive() {
     kill -0 "$pid" 2>/dev/null
 }
 
+estimate_kcpp_wait_tries() {
+    local model_path="$1"
+    local blank_gguf="$AIDEV_MODELS_DIR/gguf_image.gguf"
+    local probe_disk="$DAEMON_DIR/.io_probe.bin"
+    local probe_target="${XDG_RUNTIME_DIR:-/dev/shm}/.kcpp_io_probe.$$"
+    [[ -w "$(dirname "$probe_target")" ]] || probe_target="/tmp/.kcpp_io_probe.$$"
+
+    local model_bytes probe_bytes elapsed_ms
+    model_bytes="$(stat -c '%s' "$model_path" 2>/dev/null || stat -f '%z' "$model_path" 2>/dev/null || echo 0)"
+    (( model_bytes > 0 )) || { echo 120; return 0; }
+
+    # Use gguf_image.gguf if it is large enough (>= 4 MiB) for a real I/O sample;
+    # otherwise generate a 16 MiB probe on the same drive to measure link speed.
+    local blank_bytes=0
+    if [[ -f "$blank_gguf" ]]; then
+        blank_bytes="$(stat -c '%s' "$blank_gguf" 2>/dev/null || stat -f '%z' "$blank_gguf" 2>/dev/null || echo 0)"
+    fi
+
+    elapsed_ms="$(python3 - "$blank_gguf" "$blank_bytes" "$probe_disk" "$probe_target" <<'PY_IO'
+import os, shutil, sys, time
+
+blank_path, blank_bytes, disk_path, target_path = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+min_probe = 4 * 1024 * 1024
+probe_size = blank_bytes if blank_bytes >= min_probe else 16 * 1024 * 1024
+
+t0 = time.monotonic()
+try:
+    if blank_bytes >= min_probe:
+        # Copy blank GGUF -> disk -> target
+        shutil.copyfile(blank_path, disk_path)
+    else:
+        # Write 16 MiB to disk
+        chunk = b"\0" * (1024 * 1024)
+        with open(disk_path, "wb") as f:
+            for _ in range(probe_size // len(chunk)):
+                f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
+    # Copy from disk -> target (RAM/tmpfs)
+    shutil.copyfile(disk_path, target_path)
+    dt_ms = max(1.0, (time.monotonic() - t0) * 1000.0)
+    print(f"{probe_size} {dt_ms:.2f}")
+finally:
+    for p in (disk_path, target_path):
+        try: os.remove(p)
+        except OSError: pass
+PY_IO
+)"
+
+    # Calculate wait_for_http tries (4 tries = 1 second):
+    #   transfer_sec = (model_bytes / measured_bytes_per_sec)
+    #   total_sec    = transfer_sec + 12s (KoboldCpp init + disk-contention latency buffer)
+    #   clamped between 20s (80 tries) and 300s (1200 tries)
+    python3 - "$model_bytes" $elapsed_ms <<'PY_CALC'
+import math, sys
+model_bytes = int(sys.argv[1])
+probe_bytes = int(sys.argv[2])
+dt_ms = float(sys.argv[3])
+# Round-trip moved probe_bytes twice (to disk + disk to target), so 1-way speed is ~2x
+bps = max(1.0, (probe_bytes * 2.0) / (dt_ms / 1000.0))
+est_sec = (model_bytes / bps) + 12.0
+est_sec = max(20.0, min(300.0, est_sec))
+print(int(math.ceil(est_sec * 4.0)))
+PY_CALC
+}
+
 wait_for_http() {
-    local url="$1" tries="${2:-40}" i
+    local url="$1" tries="${2:-40}" pid="${3:-}" i
     for ((i=0; i<tries; i++)); do
+        if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+            return 2
+        fi    	
         if python3 - "$url" <<'PY' >/dev/null 2>&1
 import sys, urllib.request
 try:
@@ -9305,16 +10247,18 @@ start_koboldcpp_daemon() {
         return 0
     }
 
-    local url="http://127.0.0.1:${KOBOLDCPP_PORT}" 
+    local url="http://127.0.0.1:${KOBOLDCPP_PORT}"
     local log="$DAEMON_DIR/koboldcpp.log"
+    local wait_tries kcpp_pid wait_rc
 
-    echo "[KoboldCpp] Starting $(basename "$ACTIVE_GGUF_PATH") on $url ..."
+    wait_tries="$(estimate_kcpp_wait_tries "$ACTIVE_GGUF_PATH")"
+    echo "[KoboldCpp] Starting $(basename "$ACTIVE_GGUF_PATH") on $url (timeout: $((wait_tries / 4))s) ..."
 
     if [[ "$exe" == *.py ]]; then
         ( cd "$(dirname "$exe")" && exec python3 "$exe" \
         --model "$ACTIVE_GGUF_PATH" \
         --port "$KOBOLDCPP_PORT" \
-        --host $KBOLDCPP_IP \
+        --host "$KBOLDCPP_IP" \
         --contextsize "$KOBOLDCPP_CONTEXT" \
         ) >>"$log" 2>&1 &
     else
@@ -9322,21 +10266,25 @@ start_koboldcpp_daemon() {
         ( cd "$(dirname "$exe")" && exec "$exe" \
         --model "$ACTIVE_GGUF_PATH" \
         --port "$KOBOLDCPP_PORT" \
-        --host $KBOLDCPP_IP \
-        --contextsize "$KOBOLDCPP_CONTEXT" 
+        --host "$KBOLDCPP_IP" \
+        --contextsize "$KOBOLDCPP_CONTEXT" \
         ) >>"$log" 2>&1 &
     fi
 
-    printf '%s\n' "$!" > "$KCPP_PID_FILE"
+    kcpp_pid="$!"
+    printf '%s\n' "$kcpp_pid" > "$KCPP_PID_FILE"
     printf '%s\n' "$url" > "$KCPP_URL_FILE"
 
-    if wait_for_http "$url/api/v1/model" 80
-    then
+    wait_for_http "$url/api/v1/model" "$wait_tries" "$kcpp_pid"
+    wait_rc=$?
+
+    if (( wait_rc == 0 )); then
         export AITECH_KOBOLDCPP_URL="$url"
         echo "[KoboldCpp] Ready: $url"
+    elif (( wait_rc == 2 )); then
+        echo "[KoboldCpp] Process exited early; see $log"
     else
-        echo "[KoboldCpp] Not ready yet
-        see $log"
+        echo "[KoboldCpp] Not ready yet; see $log"
     fi
 }
 
@@ -12869,6 +13817,7 @@ Return ONLY the complete revised candidate source text for the primary editable 
 
     def execute_prompt(prompt, programmer_project=None, capture_only=False):
         global fg_tokens_total, conversation_history
+        display_prompt = prompt
         if programmer_project:
             programmer_project=_oc_prog_safe(programmer_project)
             if not _oc_prog_open(programmer_project):
@@ -12892,6 +13841,12 @@ Return ONLY the complete revised candidate source text for the primary editable 
             clean_name = config["name"]
             model_dir_name = config["dir"].name
             print(f"[-] Assigned to: {clean_name}")
+            if not capture_only and display_prompt:
+                # Render the user's prompt as its own visible history entry before
+                # the selected model's response. Keep this block plain (non-bold)
+                # green so it is visually distinct from model/output headings.
+                print(f"\033[0;32m\n=== AITech ===\n{display_prompt}\033[0m")
+                display_prompt = None
 
             agent_protocol = f"""
             You are an autonomous assistant.
@@ -17639,7 +18594,7 @@ To use: place in session.noq/dgapi/src/ or beside AItech.sh.
 AItech.sh option 3 sets TRAIN_BASE_MODE=train or =chat before calling.
 """
 import os, re, json, torch, shutil, time, threading, random, sys, difflib, hashlib
-import wave, struct, math, subprocess, socket, platform, select, tempfile, shlex
+import wave, struct, math, subprocess, socket, platform, select, tempfile, shlex, signal, textwrap
 import disk_orchestrator
 import urllib.request
 from collections import deque
@@ -28097,78 +29052,190 @@ class VideoTranscriptionDaemon(threading.Thread):
             except Exception: pass
 
 
-# ── PINNED TERMINAL / SCROLL-REGION HELPERS ─────────────────────────────────
+# ── PINNED TERMINAL / RESPONSIVE PROCESS DASHBOARD ──────────────────────────
+# The runtime keeps one fixed status row, a responsive Current Thought snapshot,
+# a chronological scrolling process-history viewport, and a fixed input row.
+# Background workers still write ordinary text; the writer classifies that text
+# for the dashboard without changing the processing path that produced it.
+AUTOKERNEL_DASHBOARD_ENABLED = False
+AUTOKERNEL_DASHBOARD_CURRENT = {
+    "PONDER": "", "WAKE": "", "THEORY": "", "QWEN": "",
+    "BRAIN": "", "TRAINING": "", "CE THOUGHT": "", "AMDREAM": "",
+    "USER": "", "MOUTH": "",
+}
+AUTOKERNEL_DASHBOARD_HISTORY = deque(maxlen=1000)
+AUTOKERNEL_DASHBOARD_HOTSPOTS = {}
+AUTOKERNEL_DASHBOARD_RENDER = None
+AUTOKERNEL_DASHBOARD_LAST_SIZE = (0, 0)
+AUTOKERNEL_DASHBOARD_VIEWING = False
+
+
 def _term_size():
-    size = shutil.get_terminal_size((80, 24))
-    return size.columns, size.lines
+    size = shutil.get_terminal_size((100, 36))
+    return max(40, size.columns), max(18, size.lines)
+
+
+def _dashboard_layout():
+    cols, rows = _term_size()
+    # Character cells are taller than they are wide, so a visually pleasant
+    # thought dashboard uses roughly one row per 9-11 columns, then clamps to
+    # leave useful history and input space on short terminals.
+    thought_content = max(8, min(16, int(round(cols / 10.0))))
+    fixed_tail = 8                 # USER/MOUTH + history title + input title/input
+    max_thought = max(6, rows - fixed_tail - 6)
+    thought_content = min(thought_content, max_thought)
+    status_row = 1
+    thought_title = 2
+    thought_top = 3
+    thought_bottom = thought_top + thought_content - 1
+    exchange_top = thought_bottom + 1
+    exchange_height = 6 if rows >= 30 else 4
+    exchange_bottom = exchange_top + exchange_height - 1
+    history_title = exchange_bottom + 1
+    input_title = max(history_title + 2, rows - 1)
+    input_row = rows
+    history_top = history_title + 1
+    history_bottom = max(history_top, input_title - 1)
+    return {
+        "cols": cols, "rows": rows,
+        "status_row": status_row,
+        "thought_title": thought_title,
+        "thought_top": thought_top,
+        "thought_bottom": thought_bottom,
+        "exchange_top": exchange_top,
+        "exchange_bottom": exchange_bottom,
+        "history_title": history_title,
+        "history_top": history_top,
+        "history_bottom": history_bottom,
+        "input_title": input_title,
+        "input_row": input_row,
+    }
+
+
+def _scroll_top():
+    return _dashboard_layout()["history_top"] if AUTOKERNEL_DASHBOARD_ENABLED else 2
+
 
 def _scroll_bot():
+    if AUTOKERNEL_DASHBOARD_ENABLED:
+        return _dashboard_layout()["history_bottom"]
     _, rows = _term_size()
     return max(3, rows - 1)
 
+
 def _set_scroll_region():
-    sys.stdout.write(f"\033[2;{_scroll_bot()}r")
+    sys.stdout.write(f"\033[{_scroll_top()};{_scroll_bot()}r")
+
 
 def _draw_prompt_pin(partial=""):
+    layout = _dashboard_layout() if AUTOKERNEL_DASHBOARD_ENABLED else None
     _, rows = _term_size()
+    row = layout["input_row"] if layout else rows
     sys.stdout.write(
-        f"\033[s"
-        f"\033[{rows};1H"
-        "\033[K"
+        f"\033[s\033[{row};1H\033[K"
         "\033[1;32m[Terminal] > \033[0m"
-        f"{partial}"
-        "\033[u"
+        f"{partial}\033[u"
     )
     sys.stdout.flush()
+
 
 def _move_to_scroll():
     sys.stdout.write(f"\033[{_scroll_bot()};1H")
     sys.stdout.flush()
 
-class _ScrollRegionWriter:
-    """Keep asynchronous runtime output above a pinned input prompt.
 
-    Row N is outside the scroll region and belongs to the live terminal line
-    editor. Background output must never clear or redraw that row: doing so
-    visually destroys a partially typed command. Save the live cursor, write
-    only in the scroll region, then restore the exact cursor instead.
-    """
+def _dashboard_plain(text):
+    # Dashboard snapshots should not inherit nested ANSI color/control strings.
+    return re.sub(r"\x1b\[[0-9;?<>]*[ -/]*[@-~]", "", str(text)).replace("\r", "").strip()
+
+
+def _dashboard_classify_line(line):
+    plain = _dashboard_plain(line)
+    low = plain.lower()
+    if not plain:
+        return None
+    if plain.startswith("Mouth:"):
+        return "MOUTH"
+    if "brain (internal draft)" in low:
+        return "BRAIN"
+    if "[live training]" in low or "synapses updated" in low:
+        return "TRAINING"
+    if low.startswith("[amdream]") or low.startswith("[hyper-dream]") or "reorganizing" in low and "amdream" in low:
+        return "AMDREAM"
+    if "theory engine" in low or low.startswith("[theory]"):
+        return "THEORY"
+    if "qwen" in low and any(tag in low for tag in ("[qwen", "qwen]", "gguf(qwen)", "qwen->", "->qwen")):
+        return "QWEN"
+    if "ponder" in low or "interest:" in low:
+        return "PONDER"
+    if "wake" in low and any(x in low for x in ("[wake", "wake mode", "wake:qwen")):
+        return "WAKE"
+    if "ce thought" in low:
+        return "CE THOUGHT"
+    return None
+
+
+def _dashboard_publish(label, text, add_history=True):
+    label = str(label or "").upper()
+    clean = _dashboard_plain(text)
+    if label in AUTOKERNEL_DASHBOARD_CURRENT and clean:
+        AUTOKERNEL_DASHBOARD_CURRENT[label] = clean
+    if add_history and clean:
+        stamp = time.strftime("%H:%M:%S")
+        AUTOKERNEL_DASHBOARD_HISTORY.append((stamp, label or "PROCESS", clean))
+    renderer = AUTOKERNEL_DASHBOARD_RENDER
+    if AUTOKERNEL_DASHBOARD_ENABLED and callable(renderer) and not AUTOKERNEL_DASHBOARD_VIEWING:
+        try:
+            renderer(snapshot_only=True)
+        except Exception:
+            pass
+
+
+def _dashboard_capture_text(text):
+    # A single write can contain several logical lines. Preserve chronological
+    # history as written and update only recognized current-thought panels.
+    for raw in str(text).splitlines():
+        clean = _dashboard_plain(raw)
+        if not clean:
+            continue
+        label = _dashboard_classify_line(clean)
+        if label:
+            current_value = clean
+            if label == "MOUTH" and clean.startswith("Mouth:"):
+                current_value = clean.split(":", 1)[1].strip()
+            AUTOKERNEL_DASHBOARD_CURRENT[label] = current_value
+        AUTOKERNEL_DASHBOARD_HISTORY.append((time.strftime("%H:%M:%S"), label or "PROCESS", clean))
+
+
+class _ScrollRegionWriter:
+    """Write asynchronous output only inside the dashboard history viewport."""
     def __init__(self, underlying):
         self._u = underlying
 
     def write(self, text):
         if not text:
             return 0
+        if AUTOKERNEL_DASHBOARD_ENABLED:
+            _dashboard_capture_text(text)
         sb = _scroll_bot()
-        rendered = (
-            f"\033[s"
-            f"\033[{sb};1H"
-            + text +
-            "\033[u"
-        )
+        rendered = f"\033[s\033[{sb};1H" + text + "\033[u"
         result = self._u.write(rendered)
+        if AUTOKERNEL_DASHBOARD_ENABLED and callable(AUTOKERNEL_DASHBOARD_RENDER) and not AUTOKERNEL_DASHBOARD_VIEWING:
+            try:
+                AUTOKERNEL_DASHBOARD_RENDER(snapshot_only=True)
+            except Exception:
+                pass
         return len(text) if result is None else result
 
-    def flush(self):
-        self._u.flush()
-
-    def fileno(self):
-        return self._u.fileno()
-
-    def isatty(self):
-        return getattr(self._u, "isatty", lambda: False)()
-
+    def flush(self): self._u.flush()
+    def fileno(self): return self._u.fileno()
+    def isatty(self): return getattr(self._u, "isatty", lambda: False)()
     @property
-    def encoding(self):
-        return getattr(self._u, "encoding", "utf-8")
-
+    def encoding(self): return getattr(self._u, "encoding", "utf-8")
     @property
-    def errors(self):
-        return getattr(self._u, "errors", "replace")
-
+    def errors(self): return getattr(self._u, "errors", "replace")
     @property
-    def softspace(self):
-        return getattr(self._u, "softspace", 0)
+    def softspace(self): return getattr(self._u, "softspace", 0)
 
 # ── TERMINAL SPEAKER COLOR SEMANTICS (v28) ─────────────────────────────────
 # These colors apply only to terminal presentation. Stored memories, training
@@ -28586,69 +29653,270 @@ def run_chat_mode():
     last_activity_time = time.time()
 
 
-    def draw_pinned_header():
+    def _dashboard_crop(value, width, lines):
+        value = _dashboard_plain(value)
+        if not value:
+            return ["..."] + [""] * max(0, lines - 1)
+        wrapped = []
+        for para in value.splitlines() or [value]:
+            wrapped.extend(textwrap.wrap(para, width=max(4, width), replace_whitespace=False,
+                                         drop_whitespace=False) or [""])
+        if len(wrapped) > lines:
+            wrapped = wrapped[:lines]
+            if wrapped:
+                tail = wrapped[-1]
+                wrapped[-1] = (tail[:max(0, width-3)] + "...") if width >= 4 else tail[:width]
+        while len(wrapped) < lines:
+            wrapped.append("")
+        return [x[:width] for x in wrapped]
+
+    def _dashboard_line(text="", fill="-"):
+        cols, _ = _term_size()
+        text = f" {text} " if text else ""
+        if len(text) >= cols:
+            return text[:cols]
+        left = (cols - len(text)) // 2
+        right = cols - len(text) - left
+        return fill * left + text + fill * right
+
+    def _dashboard_render(snapshot_only=False):
+        global AUTOKERNEL_DASHBOARD_HOTSPOTS, AUTOKERNEL_DASHBOARD_LAST_SIZE
         global header_expanded, daemon_status, bg_tokens_total, ui_paused
         global idle_speed_multiplier, context_size
-        if ui_paused or check_hud_clutch_status() != "ENGAGED (OK)":
+        if not AUTOKERNEL_DASHBOARD_ENABLED or ui_paused or check_hud_clutch_status() != "ENGAGED (OK)":
             return
-
-        term_width = shutil.get_terminal_size((80, 24)).columns
+        layout = _dashboard_layout()
+        cols, rows = layout["cols"], layout["rows"]
+        AUTOKERNEL_DASHBOARD_LAST_SIZE = (cols, rows)
         active_str = f"GoddessMatrix PyTorch | Stance: {idle_speed_multiplier}x"
         cpu_str = f"CPU:{psutil.cpu_percent()}%" if PSUTIL else ""
         left_str = f"⚡ [Local Engine] Active: {active_str} {cpu_str}".rstrip()
         right_str = f"Daemon: {daemon_status} | Mem Limit: {context_size}"
-        padding = max(1, term_width - len(left_str) - len(right_str) - 2)
+        padding = max(1, cols - len(left_str) - len(right_str) - 1)
 
-        sb = _scroll_bot()
-        _, rows = _term_size()
-        exp_rows = min(10, rows - 3)
+        labels = [("PONDER","WAKE"),("THEORY","QWEN"),("BRAIN","TRAINING"),("CE THOUGHT","AMDREAM")]
+        inner = max(20, cols - 3)
+        left_w = max(9, inner // 2)
+        right_w = max(9, inner - left_w - 1)
+        content_rows = max(4, layout["thought_bottom"] - layout["thought_top"] + 1)
+        per_group = max(1, content_rows // 4)
+        AUTOKERNEL_DASHBOARD_HOTSPOTS = {}
 
-        # Header drawing owns absolute cursor placement. Once sys.stdout is wrapped
-        # by _ScrollRegionWriter, sending these ANSI controls through that wrapper
-        # nests two save/restore transactions and can relocate/erase scroll output
-        # such as a valid CE Mouth response. Draw the HUD on the underlying TTY;
-        # ordinary/asynchronous cognition continues to use the wrapped stdout.
         with ui_lock:
             _real_stdout.write("\033[s")
-            if not header_expanded:
-                _real_stdout.write(f"\033[2;{sb}r\033[1;1H\033[K")
-                _real_stdout.write(f"\033[1;36m{left_str}{' ' * padding}{right_str}\033[0m")
-            else:
-                _real_stdout.write(
-                    f"\033[{exp_rows};{sb}r\033[1;1H\033[K"
-                    "\033[1;36m=== GODDESS MATRIX STATUS ===\033[0m\n"
-                )
-                _real_stdout.write("\033[K[OK] PyTorch Subconscious Online.\n")
-                _real_stdout.write(f"\033[K[OK] {right_str}\n")
-                _real_stdout.write(f"\033[K[MEM] Reading: {gui_last_memory_read}\n")
-                _real_stdout.write(f"\033[K[MEM] Storing: {gui_last_memory_store}\n")
-                _real_stdout.write("\033[K\033[1mCommands:\033[0m\n")
-                _real_stdout.write("\033[K  - storeit, analyze [sec], wake, cnsl, weights rebuild\n")
-                _real_stdout.write("\033[K  - be, ce, auto, eb, ec, o, stop, go, m [min]\n")
-                _real_stdout.write("\033[K  - rest, stand, sit, walk, jog, run, sprint\n")
-                _real_stdout.write("\033[K  - spkr -u/-d : headset TCP+UDP STT inputs\n")
-                _real_stdout.write("\033[K  - mic -u/-d  : headset HTTP TTS output\n")
-                _real_stdout.write("\033[K  - eyes -u/-d : EXPERIMENTAL dual image inputs (TCP+UDP 6666)\n")
-                _real_stdout.write("\033[K  - img -u/-d  : EXPERIMENTAL image outputs (TCP+UDP 5555)\n")
-                _real_stdout.write("\033[K  - vid -u/-d  : EXPERIMENTAL HTTP video transcription (7777)\n")
-                _real_stdout.write("\033[K  - stan / standard : toggle external standard-program adapters\n")
-                _real_stdout.write("\033[K  - ?, menu, help : toggle this expanded header\n")
-            # Header refresh owns header rows only. The foreground input loop
-            # owns the bottom chatbox row, including any partially typed text.
+            _real_stdout.write(f"\033[{layout['history_top']};{layout['history_bottom']}r")
+            _real_stdout.write(f"\033[{layout['status_row']};1H\033[K\033[1;36m")
+            _real_stdout.write((left_str + " " * padding + right_str)[:cols])
+            _real_stdout.write("\033[0m")
+            _real_stdout.write(f"\033[{layout['thought_title']};1H\033[K" + _dashboard_line("Current Thought"))
+
+            row = layout["thought_top"]
+            for pair_index, (left_label, right_label) in enumerate(labels):
+                available = layout["thought_bottom"] - row + 1
+                groups_left = 4 - pair_index
+                group_h = max(1, available // groups_left)
+                label_row = row
+                left_tag = f"[{left_label}]"
+                right_tag = f"[{right_label}]"
+                _real_stdout.write(f"\033[{label_row};1H\033[K| {left_tag:<{left_w-2}}| {right_tag:<{right_w-2}}|")
+                AUTOKERNEL_DASHBOARD_HOTSPOTS[left_label] = (3, label_row, min(cols, 2+len(left_tag)), label_row)
+                AUTOKERNEL_DASHBOARD_HOTSPOTS[right_label] = (left_w+3, label_row, min(cols, left_w+2+len(right_tag)), label_row)
+                body_lines = max(0, group_h - 1)
+                left_lines = _dashboard_crop(AUTOKERNEL_DASHBOARD_CURRENT[left_label], max(4,left_w-3), body_lines)
+                right_lines = _dashboard_crop(AUTOKERNEL_DASHBOARD_CURRENT[right_label], max(4,right_w-3), body_lines)
+                for i in range(body_lines):
+                    rr = label_row + 1 + i
+                    if rr > layout["thought_bottom"]: break
+                    _real_stdout.write(f"\033[{rr};1H\033[K| {left_lines[i]:<{left_w-2}}| {right_lines[i]:<{right_w-2}}|")
+                row += group_h
+
+            # USER/MOUTH current exchange. Green is deliberately non-bold.
+            erow = layout["exchange_top"]
+            exch_bottom = layout["exchange_bottom"]
+            if erow <= exch_bottom:
+                _real_stdout.write(f"\033[{erow};1H\033[K|\033[0;32m[USER]\033[0m")
+                AUTOKERNEL_DASHBOARD_HOTSPOTS["USER"]=(2,erow,7,erow)
+                erow += 1
+            user_rows = max(1, (exch_bottom-erow+1)//2)
+            for line in _dashboard_crop(AUTOKERNEL_DASHBOARD_CURRENT["USER"], max(8,cols-3), user_rows):
+                if erow>exch_bottom: break
+                _real_stdout.write(f"\033[{erow};1H\033[K|\033[0;32m{line[:cols-2]:<{cols-2}}\033[0m|")
+                erow += 1
+            if erow <= exch_bottom:
+                _real_stdout.write(f"\033[{erow};1H\033[K|[MOUTH]")
+                AUTOKERNEL_DASHBOARD_HOTSPOTS["MOUTH"]=(2,erow,8,erow)
+                erow += 1
+            for line in _dashboard_crop(AUTOKERNEL_DASHBOARD_CURRENT["MOUTH"], max(8,cols-3), max(0,exch_bottom-erow+1)):
+                if erow>exch_bottom: break
+                _real_stdout.write(f"\033[{erow};1H\033[K|{line[:cols-2]:<{cols-2}}|")
+                erow += 1
+
+            _real_stdout.write(f"\033[{layout['history_title']};1H\033[K" + _dashboard_line("Resizable Process History list...."))
+            _real_stdout.write(f"\033[{layout['input_title']};1H\033[K" + _dashboard_line("User Input:"))
+            # Snapshot refreshes happen while the user may be halfway through a
+            # command. Never repaint the owned input row in that case.
+            if not snapshot_only:
+                _real_stdout.write(f"\033[{layout['input_row']};1H\033[K\033[1;32m[Terminal] > \033[0m")
             _real_stdout.write("\033[u")
+            _real_stdout.flush()
+
+    def _dashboard_view(label):
+        global AUTOKERNEL_DASHBOARD_VIEWING
+        label = str(label).upper()
+        if label not in AUTOKERNEL_DASHBOARD_CURRENT:
+            return
+        AUTOKERNEL_DASHBOARD_VIEWING = True
+        value = AUTOKERNEL_DASHBOARD_CURRENT.get(label, "") or "(no current value)"
+        try:
+            import termios, tty
+            fd = sys.stdin.fileno()
+            old = termios.tcgetattr(fd)
+        except Exception:
+            old = None; fd = None
+        offset = 0
+        try:
+            if old is not None:
+                tty.setcbreak(fd)
+            while True:
+                cols, rows = _term_size()
+                width=max(20,cols-2); page=max(3,rows-5)
+                lines=[]
+                for para in _dashboard_plain(value).splitlines() or [value]:
+                    lines.extend(textwrap.wrap(para,width=width,replace_whitespace=False,drop_whitespace=False) or [""])
+                offset=max(0,min(offset,max(0,len(lines)-page)))
+                with ui_lock:
+                    _real_stdout.write("\033[s\033[2;1H\033[J")
+                    _real_stdout.write("\033[1;36m" + _dashboard_line(f"{label} — Full Current Value") + "\033[0m\n")
+                    for line in lines[offset:offset+page]:
+                        _real_stdout.write(line[:width] + "\n")
+                    _real_stdout.write(_dashboard_line("Esc return | ↑/↓ scroll | PgUp/PgDn") + "\n")
+                    _real_stdout.flush()
+                if fd is None:
+                    break
+                ch=os.read(fd,1)
+                if ch == b"\x1b":
+                    seq=b""
+                    while select.select([fd],[],[],0.02)[0]:
+                        seq += os.read(fd,1)
+                    if seq in (b"",): break
+                    if seq in (b"[A",): offset=max(0,offset-1)
+                    elif seq in (b"[B",): offset+=1
+                    elif seq in (b"[5~",): offset=max(0,offset-page)
+                    elif seq in (b"[6~",): offset+=page
+                elif ch in (b"q",b"Q"):
+                    break
+        finally:
+            if old is not None:
+                try: termios.tcsetattr(fd,termios.TCSADRAIN,old)
+                except Exception: pass
+            AUTOKERNEL_DASHBOARD_VIEWING = False
+            _dashboard_render(snapshot_only=False)
+
+    def _dashboard_mouse_target(x,y):
+        for label,(x1,y1,x2,y2) in AUTOKERNEL_DASHBOARD_HOTSPOTS.items():
+            if x1 <= x <= x2 and y1 <= y <= y2:
+                return label
+        return None
+
+    def _dashboard_readline():
+        """Small TTY line editor with SGR mouse handling and resize-aware redraw."""
+        try:
+            import termios, tty
+            fd=sys.stdin.fileno(); old=termios.tcgetattr(fd)
+        except Exception:
+            return input("")
+        buf=[]; cursor=0; last_size=_term_size()
+        def redraw():
+            layout=_dashboard_layout(); shown="".join(buf)
+            with ui_lock:
+                _real_stdout.write(f"\033[{layout['input_row']};1H\033[K\033[1;32m[Terminal] > \033[0m{shown}")
+                back=len(buf)-cursor
+                if back>0: _real_stdout.write(f"\033[{back}D")
+                _real_stdout.flush()
+        try:
+            tty.setcbreak(fd)
+            _real_stdout.write("\033[?1000h\033[?1006h")
+            _real_stdout.flush(); redraw()
+            while True:
+                if _term_size()!=last_size:
+                    last_size=_term_size(); _dashboard_render(); redraw()
+                ready,_,_=select.select([fd],[],[],0.10)
+                if not ready: continue
+                ch=os.read(fd,1)
+                if ch in (b"\r",b"\n"):
+                    return "".join(buf)
+                if ch == b"\x03": raise KeyboardInterrupt
+                if ch == b"\x04" and not buf: raise EOFError
+                if ch in (b"\x7f",b"\b"):
+                    if cursor>0: del buf[cursor-1]; cursor-=1; redraw()
+                    continue
+                if ch == b"\x1b":
+                    seq=b""
+                    while select.select([fd],[],[],0.02)[0]:
+                        seq+=os.read(fd,1)
+                        if seq.endswith((b"M",b"m",b"~")) or seq in (b"[A",b"[B",b"[C",b"[D",b"[H",b"[F"):
+                            break
+                    if seq.startswith(b"[<"):
+                        m=re.match(br"\[<(\d+);(\d+);(\d+)([Mm])",seq)
+                        if m and m.group(4)==b"M":
+                            target=_dashboard_mouse_target(int(m.group(2)),int(m.group(3)))
+                            if target:
+                                _dashboard_view(target); redraw()
+                        continue
+                    if seq==b"[D" and cursor>0: cursor-=1; redraw(); continue
+                    if seq==b"[C" and cursor<len(buf): cursor+=1; redraw(); continue
+                    if seq==b"[H": cursor=0; redraw(); continue
+                    if seq==b"[F": cursor=len(buf); redraw(); continue
+                    continue
+                try:
+                    char=ch.decode("utf-8")
+                except UnicodeDecodeError:
+                    # Collect the remaining bytes of a UTF-8 codepoint.
+                    extra=b""
+                    for _ in range(3):
+                        if select.select([fd],[],[],0.01)[0]: extra+=os.read(fd,1)
+                    try: char=(ch+extra).decode("utf-8")
+                    except Exception: continue
+                if char.isprintable() or char in ("\t",):
+                    buf.insert(cursor,char); cursor+=1; redraw()
+        finally:
+            _real_stdout.write("\033[?1000l\033[?1006l")
+            _real_stdout.flush()
+            try: termios.tcsetattr(fd,termios.TCSADRAIN,old)
+            except Exception: pass
+
+    def draw_pinned_header():
+        # Kept as the public refresh hook used throughout the existing engine.
+        # The implementation now redraws the responsive dashboard snapshot.
+        if AUTOKERNEL_DASHBOARD_ENABLED:
+            _dashboard_render(snapshot_only=True)
+            return
+        global header_expanded, daemon_status, bg_tokens_total, ui_paused
+        global idle_speed_multiplier, context_size
+        if ui_paused or check_hud_clutch_status() != "ENGAGED (OK)":
+            return
+        term_width = shutil.get_terminal_size((80,24)).columns
+        active_str=f"GoddessMatrix PyTorch | Stance: {idle_speed_multiplier}x"
+        cpu_str=f"CPU:{psutil.cpu_percent()}%" if PSUTIL else ""
+        left_str=f"⚡ [Local Engine] Active: {active_str} {cpu_str}".rstrip()
+        right_str=f"Daemon: {daemon_status} | Mem Limit: {context_size}"
+        padding=max(1,term_width-len(left_str)-len(right_str)-2)
+        with ui_lock:
+            _real_stdout.write("\033[s\033[2;{}r\033[1;1H\033[K".format(_scroll_bot()))
+            _real_stdout.write(f"\033[1;36m{left_str}{' '*padding}{right_str}\033[0m\033[u")
             _real_stdout.flush()
 
     def clear_and_init_ui():
         if not sys.stdout.isatty():
             return
         with ui_lock:
-            sys.stdout.write("\033[2J\033[1;1H")
-            sys.stdout.flush()
+            _real_stdout.write("\033[2J\033[1;1H")
+            _real_stdout.flush()
         draw_pinned_header()
         with ui_lock:
-            _set_scroll_region()
-            _move_to_scroll()
-            sys.stdout.flush()
+            _real_stdout.write(f"\033[{_scroll_top()};{_scroll_bot()}r")
+            _real_stdout.write(f"\033[{_scroll_bot()};1H")
+            _real_stdout.flush()
 
     def idle_background_daemon():
         global idle_daemon_running, daemon_status, bg_tokens_total
@@ -28725,6 +29993,9 @@ def run_chat_mode():
     _real_stdout = sys.stdout
     use_pinned_terminal = bool(getattr(_real_stdout, "isatty", lambda: False)())
     if use_pinned_terminal:
+        global AUTOKERNEL_DASHBOARD_ENABLED, AUTOKERNEL_DASHBOARD_RENDER
+        AUTOKERNEL_DASHBOARD_ENABLED = True
+        AUTOKERNEL_DASHBOARD_RENDER = _dashboard_render
         clear_and_init_ui()
         sys.stdout = _ScrollRegionWriter(_real_stdout)
 
@@ -28766,7 +30037,7 @@ def run_chat_mode():
                     f"{TERM_USER_LIGHT_BROWN}[Terminal] > "
                 )
                 _real_stdout.flush()
-                user_input = input("")
+                user_input = _dashboard_readline()
                 _real_stdout.write(TERM_RESET)
                 _real_stdout.write(f"\033[{_scroll_bot()};1H")
                 _real_stdout.flush()
@@ -28795,6 +30066,8 @@ def run_chat_mode():
             break
     
         clean_input = user_input.strip()
+        if use_pinned_terminal and clean_input:
+            _dashboard_publish("USER", clean_input, add_history=True)
         user_declared_provenance = detect_user_declared_provenance(clean_input)
         chat_governance = detect_chat_governance(clean_input)
         record_context_event(
@@ -30102,6 +31375,8 @@ def run_chat_mode():
                 continue
 
         if not is_eos:
+            if use_pinned_terminal:
+                _dashboard_publish("MOUTH", response, add_history=False)
             print(f"Mouth: {colorize_cognition(response)}")
             publish_headset_output(response, source="Interactive Chat")
             publish_vision_output(response, source="Interactive Chat")
@@ -30162,9 +31437,10 @@ def run_chat_mode():
 
     idle_daemon_running = False
     if use_pinned_terminal:
+        AUTOKERNEL_DASHBOARD_ENABLED = False
         sys.stdout = _real_stdout
         with ui_lock:
-            _real_stdout.write("\033[r\033[2J\033[1;1H")
+            _real_stdout.write("\033[?1000l\033[?1006l\033[r\033[2J\033[1;1H")
             _real_stdout.flush()
         print("Exiting orchestrator. Terminal margins reset.")
 
@@ -37839,7 +39115,7 @@ def expand(gguf_path, out_dir):
         print("\n    HONOR SYSTEM: This tool allows you to inspect the weights for research")
         print("    and analysis. Please respect the original developers' boundaries and")
         print("    avoid unauthorized fragmentation or redistribution of their source.")
-        pintt("    the idea is similar to Apple's fameous please dont steal poem about")
+        print("    the idea is similar to Apple's fameous please dont steal poem about")
         print("    redistribution, where personal use analysis/modification isn't theft")
         
         try:
@@ -40547,6 +41823,17 @@ EOF
                 for lg in .kernelclog .driverlog .installlog; do
                     if [[ -f ~/.tmp/$lg ]]; then echo "  ~/.tmp/$lg  (present)"; else echo "  ~/.tmp/$lg  (none)"; fi
                 done
+
+                echo ""
+                echo "--- Driver restore points ---"
+                drv_backup_dir="$(autokernel_driver_tools_dir)/Backups"
+                if [[ -d $drv_backup_dir ]]; then
+                    drv_backup_count=$(find "$drv_backup_dir" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+                    echo "  $drv_backup_count retained backup(s): $drv_backup_dir"
+                    find "$drv_backup_dir" -mindepth 1 -maxdepth 1 -type d -printf '  %f\n' 2>/dev/null | sort -r | head -n 5
+                else
+                    echo "  None yet ($drv_backup_dir)"
+                fi
                 ;;
             *)
                 echo "Invalid tier selected."
@@ -40561,11 +41848,11 @@ EOF
         echo "                      Driver Installation Utility                      "
         echo "======================================================================="
         echo "Select depth tier:"
-        echo "1) Tier 1 (Mint OS): Auto-install all recommended OS proprietary drivers"
+        echo "1) Tier 1 (OS):      Review OS-recommended proprietary drivers"
         echo "2) Tier 2 (Package): Install a specific driver package via APT"
         echo "3) Tier 3 (Kernel):  Insert a custom .ko module or load a system module"
         echo "4) Tier 4 (Kernel):  Prepare custom kernels for driver builds (headers + compiler)"
-        echo "5) Tier 5 (Hardware): Detect and install GPU / NPU drivers"
+        echo "5) Tier 5 (Hardware): Detect/select GPU / NPU drivers (custom-kernel aware)"
         echo "6) Tier 6 (AI):      Install virtual AI drivers (text, image input, image output)"
         echo "7) Full stack:       Tiers 4 -> 5 -> 6 in order"
         echo "   (Uninstall these with option 24.)"
@@ -40575,11 +41862,35 @@ EOF
         case "$inst_depth" in
             1)
                 if command -v ubuntu-drivers &> /dev/null; then
-                    echo "Executing auto-install..."
-                    sudo ubuntu-drivers autoinstall
+                    echo "OS driver recommendations:"
+                    ubuntu-drivers devices || true
+                    echo ""
+                    echo "1) Auto-install the OS-recommended driver(s)"
+                    echo "2) Open the hardware-aware selector (shows alternate drivers and kernel fit)"
+                    echo "3) Install a downloaded/local driver package"
+                    echo "4) Cancel"
+                    read -r -p "Choice (1-4): " osdrv_choice
+                    case "$osdrv_choice" in
+                        1)
+                            echo "Checking package state before OS auto-install..."
+                            if ! sudo apt-get check; then
+                                echo "[!] APT is already inconsistent; auto-install was not started."
+                                echo "    Use Tier 5/manual mode for the backed-up repair/retry path."
+                            else
+                                sudo ubuntu-drivers autoinstall || {
+                                    echo "[!] OS auto-install reported a dependency/driver problem."
+                                    echo "    Tier 5 can show alternate choices; its manual path supports rollback."
+                                }
+                            fi
+                            ;;
+                        2) run_tool "gpu-npu-drivers.sh" || echo "[!] Driver selector reported a problem (see above)." ;;
+                        3) run_tool "gpu-npu-drivers.sh" --manual || echo "[!] Manual driver path did not complete." ;;
+                        *) echo "No driver changes made." ;;
+                    esac
                 else
                     echo "ubuntu-drivers isn't available on this system (LMDE/Debian)."
-                    echo "Use Tier 5, which detects your hardware and installs the right drivers."
+                    echo "Opening Tier 5's hardware-aware selector instead."
+                    run_tool "gpu-npu-drivers.sh" || echo "[!] Driver selector reported a problem (see above)."
                 fi
                 ;;
             2)
@@ -40642,8 +41953,10 @@ EOF
         echo "4) Tier 5 (Hardware):  Uninstall the GPU / NPU drivers installed by option 23"
         echo "5) Tier 6 (AI):        Uninstall the virtual AI drivers (your model files are kept)"
         echo "6) Full stack:         Tiers 6 -> 5 -> 4 (reverse of the install order)"
+        echo "7) Restore backup:     Restore a retained DriverTools/Backups configuration"
+        echo "8) Kernel version:     Back up/uninstall or restore an installed kernel"
         echo ""
-        read -p "Choice (1-6): " uninst_depth
+        read -p "Choice (1-8): " uninst_depth
         
         case "$uninst_depth" in
             1)
@@ -40670,6 +41983,12 @@ EOF
                     echo ""; echo "######## Uninstalling: $tool"
                     run_tool "$tool" -u || echo "[!] $tool reported a problem (see above)."
                 done
+                ;;
+            7)
+                run_tool "gpu-npu-drivers.sh" --restore || echo "[!] Restore operation reported a problem (see above)."
+                ;;
+            8)
+                autokernel_kernel_backup_menu
                 ;;
             *)
                 echo "Invalid tier selected."
@@ -40928,10 +42247,11 @@ EOF
     33)
         clear
         echo "======================================================================="
-        echo "                          Git & TUI Global Setup                       "
+        echo "                    Git, TUI & Project Target Setup                    "
         echo "======================================================================="
         
         TUI_CONFIG="${DEV_KERNEL}/.tui_pref"
+        PROJECT_BASE_CONFIG="${DEV_KERNEL}/.project_manager_base"
         
         echo "Press 'r' and Enter to reconfigure TUI navigator preferences."
         echo "Or just press Enter to continue with environment detection."
@@ -40961,30 +42281,94 @@ EOF
         # Dependency Auto-Installer
         if ! command -v git &> /dev/null; then
             echo "Installing git..."
-            sudo apt-get install git -y
+            if [[ ${EUID:-$(id -u)} -eq 0 ]]; then apt-get install git -y; else sudo apt-get install git -y; fi
         fi
         
         if [ "$TUI_PREF" = "fzf" ] && ! command -v fzf &> /dev/null; then
             echo "Installing fzf..."
-            sudo apt-get install fzf -y
+            if [[ ${EUID:-$(id -u)} -eq 0 ]]; then apt-get install fzf -y; else sudo apt-get install fzf -y; fi
         fi
         
         if [ "$TUI_PREF" = "dialog" ] && ! command -v dialog &> /dev/null; then
             echo "Installing dialog..."
-            sudo apt-get install dialog -y
+            if [[ ${EUID:-$(id -u)} -eq 0 ]]; then apt-get install dialog -y; else sudo apt-get install dialog -y; fi
         fi
         
         echo ""
         echo "Configure your global Git environment for commits and pushes."
-        read -p "Enter your Git Name (e.g., Jane Doe): " git_name
-        read -p "Enter your Git Email (e.g., jane@example.com): " git_email
+        read -p "Enter your Git Name (leave blank to keep current): " git_name
+        read -p "Enter your Git Email (leave blank to keep current): " git_email
         
-        git config --global user.name "$git_name"
-        git config --global user.email "$git_email"
+        [[ -n "$git_name" ]] && git config --global user.name "$git_name"
+        [[ -n "$git_email" ]] && git config --global user.email "$git_email"
         git config --global credential.helper store
         
+        current_git_name=$(git config --global user.name 2>/dev/null || true)
+        current_git_email=$(git config --global user.email 2>/dev/null || true)
         echo ""
-        echo "Git configured successfully for $git_name <$git_email>."
+        echo "Git environment: ${current_git_name:-name not set} <${current_git_email:-email not set}>"
+
+        echo ""
+        echo "Project Manager default target:"
+        if [[ -n "${VeRSioN:-}" ]]; then
+            echo "1) Active Linux kernel source: ${DEV_KERNEL}/linux-$VeRSioN"
+        else
+            echo "1) Active Linux kernel source: [kernel version not selected]"
+        fi
+        echo "2) AutoKernel Kernel workspace: ${DEV_KERNEL}"
+        if [[ -f "$PROJECT_BASE_CONFIG" ]]; then
+            echo "3) Keep saved target: $(cat "$PROJECT_BASE_CONFIG")"
+        else
+            echo "3) Keep saved target: [none yet]"
+        fi
+        echo "4) Enter another project directory"
+        echo "5) Leave Project Manager target unchanged"
+        read -r -p "Choice (1-5): " project_target_choice
+
+        project_target=""
+        case "$project_target_choice" in
+            1)
+                if [[ -z "${VeRSioN:-}" ]]; then
+                    echo "No active kernel version is selected."
+                    autokernel_select_kernel_version || true
+                fi
+                if [[ -n "${VeRSioN:-}" && -d "$DEV_KERNEL/linux-$VeRSioN" ]]; then
+                    project_target="$DEV_KERNEL/linux-$VeRSioN"
+                else
+                    echo "The selected kernel source tree is not extracted yet."
+                fi
+                ;;
+            2) project_target="$DEV_KERNEL" ;;
+            3)
+                [[ -f "$PROJECT_BASE_CONFIG" ]] && project_target=$(cat "$PROJECT_BASE_CONFIG")
+                ;;
+            4)
+                read -r -p "Enter project directory: " project_target
+                ;;
+            5|"") ;;
+            *) echo "Invalid project target selection; leaving it unchanged." ;;
+        esac
+
+        if [[ -n "$project_target" ]]; then
+            if [[ -d "$project_target" ]]; then
+                printf '%s\n' "$project_target" > "$PROJECT_BASE_CONFIG"
+                echo "Project Manager target saved: $project_target"
+                if [[ "$project_target" == "$DEV_KERNEL"/linux-* ]]; then
+                    echo "Linux kernel source editing is enabled through Option 35."
+                    if ! git -C "$project_target" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                        read -r -p "This source tree is not a Git repository. Initialize local Git tracking? [y/N]: " init_kernel_git
+                        if [[ "$init_kernel_git" == [Yy] ]]; then
+                            git -C "$project_target" init
+                            echo "Initialized local Git repository. No files were committed automatically."
+                            echo "Use Option 35 to review/edit, then commit only when you choose."
+                        fi
+                    fi
+                fi
+            else
+                echo "Project directory does not exist: $project_target"
+            fi
+        fi
+        
         read -p "Press enter to return to main menu..." dummy
         ;;
         
@@ -41029,13 +42413,68 @@ EOF
         
     35)
         # ==========================================
-        # INTERACTIVE PROJECT NAVIGATOR
+        # INTERACTIVE PROJECT / KERNEL SOURCE NAVIGATOR
         # ==========================================
         clear
         TUI_CONFIG="${DEV_KERNEL}/.tui_pref"
+        PROJECT_BASE_CONFIG="${DEV_KERNEL}/.project_manager_base"
         [ -f "$TUI_CONFIG" ] && TUI_PREF=$(cat "$TUI_CONFIG") || TUI_PREF="raw"
-        
-        read -p "Enter base directory to scan for projects (e.g., ${DEV_KERNEL}): " proj_base
+
+        active_kernel_source=""
+        if [[ -n "${VeRSioN:-}" && -d "$DEV_KERNEL/linux-$VeRSioN" ]]; then
+            active_kernel_source="$DEV_KERNEL/linux-$VeRSioN"
+        fi
+        saved_project_base=""
+        [[ -f "$PROJECT_BASE_CONFIG" ]] && saved_project_base=$(cat "$PROJECT_BASE_CONFIG")
+
+        echo "======================================================================="
+        echo "                    Project / Kernel Source Manager                    "
+        echo "======================================================================="
+        echo "1) Active Linux kernel source: ${active_kernel_source:-[not selected/extracted]}"
+        echo "2) Saved Project Manager target: ${saved_project_base:-[none]}"
+        echo "3) AutoKernel Kernel workspace: ${DEV_KERNEL}"
+        echo "4) Enter another base directory"
+        echo "5) Select/switch active kernel version"
+        echo "0) Return to main menu"
+        read -r -p "Project target (0-5): " project_source_choice
+
+        proj_base=""
+        case "$project_source_choice" in
+            1)
+                if [[ -n "$active_kernel_source" ]]; then
+                    proj_base="$active_kernel_source"
+                else
+                    echo "No extracted source exists for the active kernel version."
+                    read -p "Press enter..." dummy
+                    continue
+                fi
+                ;;
+            2)
+                if [[ -n "$saved_project_base" && -d "$saved_project_base" ]]; then
+                    proj_base="$saved_project_base"
+                else
+                    echo "No valid saved Project Manager target exists. Use Option 33 to set one."
+                    read -p "Press enter..." dummy
+                    continue
+                fi
+                ;;
+            3) proj_base="$DEV_KERNEL" ;;
+            4) read -r -p "Enter base directory to scan for projects: " proj_base ;;
+            5)
+                autokernel_select_kernel_version || true
+                if [[ -n "${VeRSioN:-}" && -d "$DEV_KERNEL/linux-$VeRSioN" ]]; then
+                    proj_base="$DEV_KERNEL/linux-$VeRSioN"
+                    printf '%s\n' "$proj_base" > "$PROJECT_BASE_CONFIG"
+                else
+                    echo "Selected kernel source tree is not extracted yet."
+                    read -p "Press enter..." dummy
+                    continue
+                fi
+                ;;
+            0|"") continue ;;
+            *) echo "Invalid selection."; read -p "Press enter..." dummy; continue ;;
+        esac
+
         [ ! -d "$proj_base" ] && { echo "Directory not found."; read -p "Press enter..."; continue; }
         if [[ -e "$proj_base/train.enabled" || -e "$proj_base/train.disabled" ]]; then
             autokernel_register_interpreter_dir "$proj_base" "USER_PROJECT"
@@ -41047,6 +42486,13 @@ EOF
             echo "======================================================================="
             echo " Project Manager ($TUI_PREF mode) - Current Dir: $(pwd)"
             echo "======================================================================="
+            if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                echo "Git repository: yes"
+            else
+                echo "Git repository: no (file browsing/editing still available)"
+            fi
+            [[ "$(pwd)" == "$DEV_KERNEL"/linux-* ]] && echo "Kernel source mode: $(basename "$(pwd)")"
+            echo "-----------------------------------------------------------------------"
             echo "1) Browse / Search / Edit Files"
             echo "2) Git Pull (Update local)"
             echo "3) Git Push (Upload changes)"
@@ -41139,14 +42585,35 @@ EOF
                     done
                     ;;
                     
-                2) echo "Pulling from origin..."; git pull; read -p "Press enter..." dummy ;;
+                2)
+                    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                        echo "Pulling from origin..."; git pull
+                    else
+                        echo "This directory is not a Git repository."
+                        echo "Use Option 33 if you want to initialize local Git tracking."
+                    fi
+                    read -p "Press enter..." dummy
+                    ;;
                 
-                3) echo "Pushing to origin..."; git push; read -p "Press enter..." dummy ;;
+                3)
+                    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                        echo "Pushing to origin..."; git push
+                    else
+                        echo "This directory is not a Git repository."
+                        echo "File editing remains available without Git."
+                    fi
+                    read -p "Press enter..." dummy
+                    ;;
                 
-                4) 
-                    read -p "Enter commit message: " commit_msg
-                    git add .
-                    git commit -m "$commit_msg"
+                4)
+                    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+                        read -p "Enter commit message: " commit_msg
+                        git add .
+                        git commit -m "$commit_msg"
+                    else
+                        echo "This directory is not a Git repository."
+                        echo "Use Option 33 to initialize it first if local change tracking is desired."
+                    fi
                     read -p "Press enter..." dummy
                     ;;
                     
@@ -58470,6 +59937,12 @@ private void toggleScriptMode()
         }
 
         String interpreted = state.interpretiveEnvelope(cur);
+        // Local AI bootstrap/menu prompts must receive the user's literal input.
+        // The backend publishes STAGE=CHAT only after model selection/loading has
+        // completed and the pinned chat interface is active.  Before that point,
+        // interpretiveEnvelope() would turn a selector such as "1" into a tagged
+        // string that numeric/menu prompts cannot parse.
+        String localAiInput = state.aiSetup ? interpreted : (cur == null ? "" : cur);
         java.io.PrintWriter localAI = focusedLocalAIWriter();
         boolean serverReady = state.serverBridgeActive && state.llmBridge instanceof modular.LLMs;
 
@@ -58519,7 +59992,7 @@ private void toggleScriptMode()
         }
 
         if (localAI != null && state.isAIModeActive) {
-            localAI.println(interpreted);
+            localAI.println(localAiInput);
             localAI.flush();
             if (state.chatHistory != null) {
                 state.chatHistory.logUserAiInput(cur);
@@ -58542,8 +60015,8 @@ private void toggleScriptMode()
         Process apiProcess = state.apiProcessMap.get(state.currentSession);
         java.io.PrintWriter apiStdin = state.apiStdinMap.get(state.currentSession);
         if (state.isAIModeActive && apiProcess != null && apiProcess.isAlive() && apiStdin != null) {
-            if (state.matrixAISendHook != null) state.matrixAISendHook.send(interpreted);
-            else { apiStdin.println(interpreted); apiStdin.flush(); }
+            if (state.matrixAISendHook != null) state.matrixAISendHook.send(localAiInput);
+            else { apiStdin.println(localAiInput); apiStdin.flush(); }
             if (state.chatHistory != null) {
                 state.chatHistory.logUserAiInput(cur);
                 state.chatHistory.clearTypingBuffer();
